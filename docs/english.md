@@ -4,6 +4,20 @@
 
 Describe a product flow to an AI assistant. Through MCP or the CLI, the assistant can inspect a project, reuse components, wire up navigation, preview a change and roll it back. You review the working prototype. Ask it to change one button, keep the dialog title intact, then show which pixels changed. In the included experiment, no pixels changed outside the button area across three viewport widths. Restoring the original snapshot reproduced all three home screen images byte for byte.
 
+## Why use a component project
+
+Asking an AI to write one HTML page is a fast way to show an idea. ProtoAgent gives an agent a structured project when the prototype will be revised, tested and handed to someone else.
+
+| Task | One generated HTML page | ProtoAgent |
+| --- | --- | --- |
+| Reuse | Find and edit repeated markup | Reference a registered component with instance properties |
+| Small change | Locate code and check side effects | Scope a patch to a page, node and field before applying it |
+| Interaction | Add and maintain tests separately | Check named navigation flows and run Studio browser scenarios |
+| Handoff | Relearn the page code and conventions | Read stable IDs, component contracts, revisions and restore history |
+| Delivery | Build other formats separately | Export a v1 artboard project to PDF, SVG, React and optional Axure RP 9 |
+
+This compares the workflow of generating a single HTML page. A well-engineered web project can also use components and tests. ProtoAgent packages these editing and review operations as tools an AI agent can call. Direct HTML remains useful for a quick one-page demonstration. Studio requires registered components and actions, and the two ProtoAgent project models do not yet convert automatically.
+
 ![The teaching library demo](media/normal-1440.png)
 
 ## Give your agent a task
