@@ -1,13 +1,13 @@
-# ProtoAgent 使用手册
+# ProtoAgent 使用手册 · 给 AI 用的组件原型编辑器
 
-[首页](../README.md) · [网页与 Figma 交接流程](workflows.md) · [验收记录](verification.md)
+[首页](../README.md) · [AI 编辑步骤](agent.md) · [交付案例](workflows.md) · [验收记录](verification.md)
 
-让 Agent 在本地创建、预览和修改可验证的交互原型。CLI 和 stdio MCP 共用工程文件，所有交付物都生成在本机。
+让 AI 从组件开始搭原型。你描述任务，Agent 通过 MCP 或 CLI 读取工程和组件定义，组装页面、绑定交互、预演补丁。编辑结果在本机生成，可交给人操作和验收。
 
 | 入口 | 适合的工作 | 交付 |
 | --- | --- | --- |
-| Studio v2 试用版 | 教师知识库的搜索、收藏、创建、异常和重载 | 可离线打开的网页、九张状态图和验收报告 |
-| 画板 v1 | 固定布局、多页面跳转、设计评审 | PNG、PDF、SVG、React 开发包和可选 RP9 |
+| Studio v2 试用版 | 在已注册模板中按节点修改属性，复测表单与数据行为 | 可离线打开的网页、九张状态图和验收报告 |
+| 画板 v1 | 复用自定义组件，增删页面、节点、跳转和流程 | PNG、PDF、SVG、React 开发包和可选 RP9 |
 
 ## 试用 Studio
 

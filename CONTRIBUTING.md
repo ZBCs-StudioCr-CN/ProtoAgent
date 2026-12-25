@@ -2,7 +2,7 @@
 
 [报告问题](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/issues/new?template=bug.yml) · [提出场景](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/issues/new?template=workflow.yml) · [测试说明](docs/verification.md)
 
-最有帮助的反馈通常能回答三个问题。你从什么资料开始，想把什么文件交给谁，在哪一步遇到差异？
+最有帮助的反馈通常能回答三个问题。你让 AI 完成什么任务，期望它怎么编辑组件，在哪一步遇到差异？
 
 - 画板问题请给出最小项目、页面 ID、目标格式和预期跳转。
 - Studio 问题请说明使用的模板、视口、操作顺序以及是否允许本地存储。

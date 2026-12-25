@@ -1,20 +1,20 @@
 name: 工作流需求 · Workflow request
-description: 说明从哪个工具出发、最终需要交给谁
+description: 描述希望 AI 完成的组件编辑、交互或交付任务
 title: "[Workflow] "
 labels: ["enhancement"]
 body:
   - type: input
     id: source
     attributes:
-      label: 输入材料与工具版本
-      placeholder: 例如，已有 Figma 画框与交互说明
+      label: 希望 AI 完成什么任务
+      placeholder: 例如，复用已有卡片组件，为收藏页增加列表视图
     validations:
       required: true
   - type: input
     id: output
     attributes:
-      label: 交付对象与目标格式
-      placeholder: 例如，给产品经理继续修改的 Axure RP 9 文件
+      label: 目标组件、交互或交付格式
+      placeholder: 例如，在两种视图间切换时保留筛选条件
     validations:
       required: true
   - type: textarea

@@ -16,7 +16,7 @@ engine/Prototype.tsx engine/studio.py engine/studio_api.py example/project.json
 studio/blueprint.json studio/rename.json studio/catalog.mts studio/repository.mts
 studio/workspace.tsx studio/workspace.css studio/scenarios.py studio/compile.mjs studio/tsconfig.json
 test/test_engine.py test/test_studio.py test/catalog.mjs test/react.cjs tools/release.py
-example/handoff/project.json CONTRIBUTING.md .github/ISSUE_TEMPLATE/bug.yml
+example/handoff/project.json example/add-favorites.json docs/agent.md CONTRIBUTING.md .github/ISSUE_TEMPLATE/bug.yml
 .github/ISSUE_TEMPLATE/workflow.yml .github/PULL_REQUEST_TEMPLATE.md
 docs/english.md docs/guide.md docs/workflows.md docs/verification.md docs/results.json
 docs/media/ICON-LICENSE.txt docs/media/normal-1440.png docs/media/empty-1280.png

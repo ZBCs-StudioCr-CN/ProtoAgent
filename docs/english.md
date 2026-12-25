@@ -1,12 +1,18 @@
-# ProtoAgent
+# ProtoAgent · A component-based prototype editor for AI agents
 
 [中文](../README.md) · [Live demo](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [Offline demo](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-v2-demo.zip) · [Axure, PDF, SVG and React sample](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-handoff.zip)
 
-ProtoAgent lets an AI assistant edit a local prototype within an explicit scope. Ask it to change one button, keep the dialog title intact, then show which pixels changed. In the included experiment, no pixels changed outside the button area across three viewport widths. Restoring the original snapshot reproduced all three home screen images byte for byte.
+Describe a product flow to an AI assistant. Through MCP or the CLI, the assistant can inspect a project, reuse components, wire up navigation, preview a change and roll it back. You review the working prototype. Ask it to change one button, keep the dialog title intact, then show which pixels changed. In the included experiment, no pixels changed outside the button area across three viewport widths. Restoring the original snapshot reproduced all three home screen images byte for byte.
 
 ![The teaching library demo](media/normal-1440.png)
 
-## Choose a workflow
+## Give your agent a task
+
+> Reuse the Go button in the starter artboard. Add a Favorites screen with an empty state and a way back. Keep the existing detail flow working.
+
+[Inspect the three operations](../example/add-favorites.json) or follow the [agent walkthrough](agent.md). This example adds two instances of a shared component and verifies both navigation flows. In Studio, the agent can instead search registered components and scope edits to a single property.
+
+## Other ways to use the editor
 
 - **Recover a lost prototype.** Give authorized screenshots and a click path to an agent that can read images. Map repeated controls to components and verify navigation with named flows.
 - **Hand a Figma design to an Axure team.** Reconstruct frames and interactions in a v1 project. Use the optional external RP 9 compiler to export and check links. ProtoAgent does not read native .fig files, crawl a URL or round-trip arbitrary design tools.

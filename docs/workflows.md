@@ -1,6 +1,8 @@
-# 从已有界面到可交付原型
+# 应用案例 · 用组件编辑器接手已有设计
 
 [回到首页](../README.md) · [命令手册](guide.md) · [下载三页样例](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-handoff.zip)
+
+这里聚焦已有设计的交接。要让 AI 从需求开始组装新页面，先看[组件编辑指南](agent.md)。
 
 ## 网页逆向还原
 

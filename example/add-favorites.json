@@ -1,0 +1,61 @@
+[
+  {
+    "op": "add",
+    "path": "/pages/home/nodes/favorites",
+    "value": {
+      "use": "Go",
+      "x": 32,
+      "y": 160,
+      "args": {
+        "caption": "我的收藏",
+        "target": "favorites"
+      }
+    }
+  },
+  {
+    "op": "add",
+    "path": "/pages/favorites",
+    "value": {
+      "title": "我的收藏",
+      "nodes": {
+        "heading": {
+          "kind": "text",
+          "x": 32,
+          "y": 24,
+          "w": 400,
+          "h": 44,
+          "label": "我的收藏",
+          "bold": true,
+          "size": 22
+        },
+        "empty": {
+          "kind": "text",
+          "x": 32,
+          "y": 86,
+          "w": 420,
+          "h": 34,
+          "label": "还没有收藏的课程",
+          "color": "#586887"
+        },
+        "back": {
+          "use": "Go",
+          "x": 32,
+          "y": 154,
+          "args": {
+            "caption": "返回首页",
+            "target": "home"
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "add",
+    "path": "/flows/favorites",
+    "value": [
+      "home",
+      "favorites",
+      "home"
+    ]
+  }
+]
