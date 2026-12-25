@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "protoagent": {
+      "command": "python",
+      "args": ["<PROTOAGENT_ROOT>/proto.py", "mcp", "<PROJECT_DIR>/project.json"],
+      "env": { "PYTHONUTF8": "1" }
+    }
+  }
+}

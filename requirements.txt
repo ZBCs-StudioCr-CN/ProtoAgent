@@ -1,0 +1,6 @@
+mcp==1.30.0
+pydantic==2.13.2
+jsonpatch==1.33
+reportlab==5.1.0
+pypdf==6.21.1
+Pillow==12.1.0

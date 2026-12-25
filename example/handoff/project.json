@@ -1,0 +1,459 @@
+{
+  "version": 1,
+  "name": "ProtoAgent · 课程收藏",
+  "width": 960,
+  "height": 580,
+  "start": "library",
+  "tokens": {
+    "ink": "#202E2A",
+    "accent": "#176451",
+    "muted": "#61736D"
+  },
+  "components": {
+    "Shell": {
+      "params": [
+        "heading",
+        "lead",
+        "step"
+      ],
+      "nodes": {
+        "canvas": {
+          "kind": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 960,
+          "h": 580,
+          "fill": "#F5F7F4",
+          "radius": 0
+        },
+        "top": {
+          "kind": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 960,
+          "h": 74,
+          "fill": "#FFFFFF",
+          "radius": 0
+        },
+        "brandBadge": {
+          "kind": "rect",
+          "x": 56,
+          "y": 18,
+          "w": 38,
+          "h": 38,
+          "fill": "~accent",
+          "radius": 10
+        },
+        "brandIcon": {
+          "kind": "icon",
+          "icon": "library",
+          "x": 63,
+          "y": 25,
+          "w": 24,
+          "h": 24,
+          "color": "#FFFFFF"
+        },
+        "brand": {
+          "kind": "text",
+          "x": 108,
+          "y": 18,
+          "w": 160,
+          "h": 38,
+          "label": "ProtoAgent",
+          "size": 22,
+          "color": "~ink",
+          "bold": true
+        },
+        "name": {
+          "kind": "text",
+          "x": 270,
+          "y": 18,
+          "w": 190,
+          "h": 38,
+          "label": "教师工作台",
+          "size": 15,
+          "color": "~muted",
+          "bold": false
+        },
+        "phase": {
+          "kind": "text",
+          "x": 765,
+          "y": 18,
+          "w": 150,
+          "h": 38,
+          "label": "$step",
+          "size": 14,
+          "color": "~accent",
+          "bold": true
+        },
+        "title": {
+          "kind": "text",
+          "x": 56,
+          "y": 106,
+          "w": 830,
+          "h": 50,
+          "label": "$heading",
+          "size": 32,
+          "color": "~ink",
+          "bold": true
+        },
+        "subtitle": {
+          "kind": "text",
+          "x": 56,
+          "y": 159,
+          "w": 830,
+          "h": 30,
+          "label": "$lead",
+          "size": 16,
+          "color": "~muted",
+          "bold": false
+        }
+      }
+    },
+    "Book": {
+      "params": [
+        "t",
+        "n",
+        "icon",
+        "bg",
+        "fg",
+        "summary"
+      ],
+      "nodes": {
+        "bg": {
+          "kind": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 268,
+          "h": 202,
+          "fill": "#ffffff",
+          "radius": 14
+        },
+        "mark": {
+          "kind": "rect",
+          "x": 22,
+          "y": 22,
+          "w": 46,
+          "h": 46,
+          "fill": "$bg",
+          "radius": 12
+        },
+        "symbol": {
+          "kind": "icon",
+          "icon": "$icon",
+          "x": 33,
+          "y": 33,
+          "w": 24,
+          "h": 24,
+          "color": "$fg"
+        },
+        "title": {
+          "kind": "text",
+          "x": 22,
+          "y": 86,
+          "w": 224,
+          "h": 32,
+          "label": "$t",
+          "size": 20,
+          "color": "~ink",
+          "bold": true
+        },
+        "desc": {
+          "kind": "text",
+          "x": 22,
+          "y": 126,
+          "w": 225,
+          "h": 25,
+          "label": "$summary",
+          "size": 14,
+          "color": "~muted",
+          "bold": false
+        },
+        "count": {
+          "kind": "text",
+          "x": 22,
+          "y": 162,
+          "w": 170,
+          "h": 22,
+          "label": "$n",
+          "size": 13,
+          "color": "~accent",
+          "bold": true
+        }
+      }
+    }
+  },
+  "pages": {
+    "library": {
+      "title": "知识库",
+      "evidence": "ProtoAgent Studio 演示页面简化重建，收藏结果为预设画板。",
+      "nodes": {
+        "shell": {
+          "use": "Shell",
+          "args": {
+            "heading": "知识库",
+            "lead": "选择「摄影与光线」，看看学生最常问的几个问题。",
+            "step": "01   /   浏览课程"
+          }
+        },
+        "spatial": {
+          "use": "Book",
+          "x": 56,
+          "y": 225,
+          "args": {
+            "t": "虚拟现实",
+            "n": "24 个文档",
+            "icon": "box",
+            "bg": "#E3F1EB",
+            "fg": "~accent",
+            "summary": "空间定位与设备操作指南"
+          }
+        },
+        "photo": {
+          "use": "Book",
+          "x": 346,
+          "y": 225,
+          "args": {
+            "t": "摄影与光线",
+            "n": "38 条问答",
+            "icon": "image",
+            "bg": "#FFF0DB",
+            "fg": "#A56019",
+            "summary": "常见布光问题与曝光参数"
+          }
+        },
+        "city": {
+          "use": "Book",
+          "x": 636,
+          "y": 225,
+          "args": {
+            "t": "城市观察笔记",
+            "n": "16 个文档",
+            "icon": "book-open",
+            "bg": "#E7EFFB",
+            "fg": "#486894",
+            "summary": "街区走访与建筑速写"
+          }
+        },
+        "open": {
+          "kind": "button",
+          "x": 346,
+          "y": 448,
+          "w": 268,
+          "h": 48,
+          "fill": "~accent",
+          "color": "#ffffff",
+          "radius": 9,
+          "label": "查看摄影与光线",
+          "to": "photo",
+          "size": 16,
+          "bold": true,
+          "align": "center"
+        }
+      }
+    },
+    "photo": {
+      "title": "摄影与光线",
+      "evidence": "ProtoAgent Studio 演示页面简化重建，收藏结果为预设画板。",
+      "nodes": {
+        "shell": {
+          "use": "Shell",
+          "args": {
+            "heading": "摄影与光线",
+            "lead": "课程知识库    /    38 条问答",
+            "step": "02   /   查看详情"
+          }
+        },
+        "panel": {
+          "kind": "rect",
+          "x": 56,
+          "y": 215,
+          "w": 848,
+          "h": 208,
+          "fill": "#ffffff",
+          "radius": 14
+        },
+        "tag": {
+          "kind": "text",
+          "x": 88,
+          "y": 240,
+          "w": 400,
+          "h": 26,
+          "label": "课堂问答    ·    自然光",
+          "size": 14,
+          "color": "~accent",
+          "bold": true
+        },
+        "q": {
+          "kind": "text",
+          "x": 88,
+          "y": 279,
+          "w": 780,
+          "h": 38,
+          "label": "逆光拍摄时，怎样让人物的脸不那么暗？",
+          "size": 22,
+          "color": "~ink",
+          "bold": true
+        },
+        "a": {
+          "kind": "text",
+          "x": 88,
+          "y": 335,
+          "w": 775,
+          "h": 30,
+          "label": "先对人脸测光，再用反光板补光。拍完检查高光区域，避免背景过曝。",
+          "size": 17,
+          "color": "~muted",
+          "bold": false
+        },
+        "back": {
+          "kind": "button",
+          "x": 56,
+          "y": 448,
+          "w": 144,
+          "h": 48,
+          "fill": "#E3EDE8",
+          "color": "~accent",
+          "radius": 9,
+          "label": "返回列表",
+          "to": "library",
+          "size": 16,
+          "bold": true,
+          "align": "center"
+        },
+        "save": {
+          "kind": "button",
+          "x": 714,
+          "y": 448,
+          "w": 190,
+          "h": 48,
+          "fill": "~accent",
+          "color": "#ffffff",
+          "radius": 9,
+          "label": "收藏知识库",
+          "to": "saved",
+          "size": 16,
+          "bold": true,
+          "align": "center",
+          "event": "favorite"
+        }
+      }
+    },
+    "saved": {
+      "title": "收藏成功",
+      "evidence": "ProtoAgent Studio 演示页面简化重建，收藏结果为预设画板。",
+      "nodes": {
+        "shell": {
+          "use": "Shell",
+          "args": {
+            "heading": "我的收藏",
+            "lead": "已收藏「摄影与光线」，下次备课时可以从这里重新找到它。",
+            "step": "03   /   确认收藏"
+          }
+        },
+        "panel": {
+          "kind": "rect",
+          "x": 56,
+          "y": 215,
+          "w": 848,
+          "h": 154,
+          "fill": "#ffffff",
+          "radius": 14
+        },
+        "mark": {
+          "kind": "rect",
+          "x": 88,
+          "y": 258,
+          "w": 64,
+          "h": 64,
+          "fill": "#FFF0DB",
+          "radius": 14
+        },
+        "star": {
+          "kind": "icon",
+          "icon": "star",
+          "x": 104,
+          "y": 274,
+          "w": 32,
+          "h": 32,
+          "color": "#A56019"
+        },
+        "name": {
+          "kind": "text",
+          "x": 176,
+          "y": 251,
+          "w": 380,
+          "h": 42,
+          "label": "摄影与光线",
+          "size": 22,
+          "color": "~ink",
+          "bold": true
+        },
+        "info": {
+          "kind": "text",
+          "x": 176,
+          "y": 303,
+          "w": 420,
+          "h": 26,
+          "label": "课程    /    38 条问答",
+          "size": 15,
+          "color": "~muted",
+          "bold": false
+        },
+        "reopen": {
+          "kind": "button",
+          "x": 710,
+          "y": 267,
+          "w": 158,
+          "h": 46,
+          "fill": "#E3EDE8",
+          "color": "~accent",
+          "radius": 9,
+          "label": "再次查看",
+          "to": "photo",
+          "size": 16,
+          "bold": true,
+          "align": "center"
+        },
+        "done": {
+          "kind": "button",
+          "x": 56,
+          "y": 412,
+          "w": 168,
+          "h": 48,
+          "fill": "~accent",
+          "color": "#ffffff",
+          "radius": 9,
+          "label": "返回知识库",
+          "to": "library",
+          "size": 16,
+          "bold": true,
+          "align": "center"
+        }
+      }
+    }
+  },
+  "events": {
+    "favorite": "library.favorite"
+  },
+  "flows": {
+    "favorite": [
+      "library",
+      "photo",
+      "saved",
+      "library"
+    ],
+    "browse": [
+      "library",
+      "photo",
+      "library"
+    ],
+    "revisit": [
+      "library",
+      "photo",
+      "saved",
+      "photo",
+      "library"
+    ]
+  }
+}

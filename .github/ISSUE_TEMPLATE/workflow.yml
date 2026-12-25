@@ -1,0 +1,26 @@
+name: 工作流需求 · Workflow request
+description: 说明从哪个工具出发、最终需要交给谁
+title: "[Workflow] "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: source
+    attributes:
+      label: 输入材料与工具版本
+      placeholder: 例如，已有 Figma 画框与交互说明
+    validations:
+      required: true
+  - type: input
+    id: output
+    attributes:
+      label: 交付对象与目标格式
+      placeholder: 例如，给产品经理继续修改的 Axure RP 9 文件
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 什么结果才算完成
+      description: 请说明需要保留的状态、控件和跳转。仅使用脱敏例子。
+    validations:
+      required: true

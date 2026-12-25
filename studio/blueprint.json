@@ -1,0 +1,117 @@
+{
+  "project": {
+    "id": "teaching",
+    "entry": "kb",
+    "template": "library",
+    "seed": "course-01"
+  },
+  "requirements": {
+    "id": "KB-CREATE-01",
+    "role": "教师（演示）",
+    "goal": "创建、收藏并重新找到教学资料。",
+    "precondition": "只读写本机样例，初始数据中有一条同名测试记录。",
+    "success": "创建后清空筛选，首项与写入的对象一致，刷新后仍可找到。",
+    "excluded": ["线上账号", "共享审批", "解析与分块"],
+    "unconfirmed": ["创建权限", "跨空间重名范围", "名称上限"],
+    "evidence": "基于离线演示约定，未确认生产规则。",
+    "nodes": ["title", "create", "results"],
+    "action": "library.create",
+    "cases": ["blank", "duplicate", "create", "pending", "failure", "reload"]
+  },
+  "page": {
+    "root": "workspace",
+    "elements": {
+      "workspace": {
+        "type": "Workspace",
+        "props": { "brand": "ProtoAgent", "space": "教师工作台" },
+        "children": ["title", "filters", "results", "create", "detail"]
+      },
+      "title": {
+        "type": "Heading",
+        "props": {
+          "title": "知识库",
+          "subtitle": "整理课程资料、教学案例和常用问答。",
+          "button": "新建知识库"
+        },
+        "on": { "press": { "action": "studio.openCreate" } }
+      },
+      "filters": {
+        "type": "Toolbar",
+        "props": { "placeholder": "搜索名称或描述" }
+      },
+      "results": {
+        "type": "Collection",
+        "props": { "columns": 3, "empty": "没有匹配的知识库" }
+      },
+      "create": {
+        "type": "CreateLibrary",
+        "props": { "title": "新建知识库" },
+        "on": { "submit": { "action": "library.create" } }
+      },
+      "detail": { "type": "LibraryDetail", "props": { "title": "知识库详情" } }
+    }
+  },
+  "theme": { "accent": "#176451" },
+  "actions": {
+    "nameLimit": 32,
+    "delayMs": 350,
+    "input": ["name", "description", "kind", "scope"],
+    "unique": "collection"
+  },
+  "fixtures": [
+    {
+      "id": "spatial",
+      "name": "虚拟现实",
+      "description": "从空间定位到交互设计，收录课堂讲义和设备操作指南。",
+      "kind": "文档",
+      "scope": "课程",
+      "count": 24,
+      "starred": true
+    },
+    {
+      "id": "light",
+      "name": "摄影与光线",
+      "description": "常见布光问题、曝光参数和实景拍摄技巧。",
+      "kind": "问答",
+      "scope": "课程",
+      "count": 38,
+      "starred": false
+    },
+    {
+      "id": "city",
+      "name": "城市观察笔记",
+      "description": "街区走访记录、建筑速写与学生田野调查案例。",
+      "kind": "文档",
+      "scope": "案例",
+      "count": 16,
+      "starred": false
+    },
+    {
+      "id": "type",
+      "name": "版式设计",
+      "description": "对照阅读海报、书籍和展览手册中的网格与字号。",
+      "kind": "文档",
+      "scope": "案例",
+      "count": 12,
+      "starred": false
+    },
+    {
+      "id": "sound",
+      "name": "声音采集",
+      "description": "整理录音课上关于环境噪声、拾音和剪辑的提问。",
+      "kind": "问答",
+      "scope": "课程",
+      "count": 21,
+      "starred": true
+    },
+    {
+      "id": "review",
+      "name": "课程复盘",
+      "description": "每周的授课笔记、课堂反馈与下次备课计划。",
+      "kind": "文档",
+      "scope": "个人",
+      "count": 9,
+      "starred": false
+    }
+  ]
+}

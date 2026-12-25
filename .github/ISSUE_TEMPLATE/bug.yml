@@ -1,0 +1,38 @@
+name: 缺陷报告 · Bug report
+description: 复现导出、交互、安装或 MCP 问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: 请仅使用脱敏示例，移除账号、路径、凭据和客户资料。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 出现问题的环节
+      options:
+        - Studio
+        - 画板与文件导出
+        - CLI 或 MCP
+        - 安装与运行
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 系统、版本和运行环境
+      placeholder: Windows / Python 3.14 / Node 24 / v2.0.0-alpha.1
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤或最小命令
+    validations:
+      required: true
+  - type: textarea
+    id: difference
+    attributes:
+      label: 预期结果与实际差异
+    validations:
+      required: true

@@ -1,0 +1,141 @@
+# ProtoAgent 使用手册
+
+[首页](../README.md) · [网页与 Figma 交接流程](workflows.md) · [验收记录](verification.md)
+
+让 Agent 在本地创建、预览和修改可验证的交互原型。CLI 和 stdio MCP 共用工程文件，所有交付物都生成在本机。
+
+| 入口 | 适合的工作 | 交付 |
+| --- | --- | --- |
+| Studio v2 试用版 | 教师知识库的搜索、收藏、创建、异常和重载 | 可离线打开的网页、九张状态图和验收报告 |
+| 画板 v1 | 固定布局、多页面跳转、设计评审 | PNG、PDF、SVG、React 开发包和可选 RP9 |
+
+## 试用 Studio
+
+已在 Windows、Python 3.14、Node 24 和 Chromium 上验证。在仓库根目录用同一 Python 环境运行下面的命令。
+
+```powershell
+python -m pip install -r requirements-studio.txt
+npm ci
+python -m playwright install chromium
+python proto.py studio-init work/library/project.json
+python proto.py check work/library/project.json
+python proto.py catalog work/library/project.json --query 创建
+python proto.py inspect work/library/project.json --node title
+python proto.py scenarios work/library/project.json
+```
+
+打开最后一条命令返回的 index.html。试试搜索“曝光参数”，收藏找到的知识库，再创建一个问答库。刷新后可重新找到记录。重置示例会清除当前示例的更改。浏览器禁用本地存储时数据只保留到关闭页面。给地址加上 `#timeout` 或 `#denied` 后重新加载，可体验首次超时或无权限的场景。
+
+使用 `studio-init work/compact/project.json --template compact` 可创建省略详情的五组件版本。两种模板都只使用示例数据。名称上限 32、当前集合内去重和教师创建权限是演示假设。未连接真实账号和业务接口。
+
+## 只改首页入口
+
+```powershell
+$p = 'work/library/project.json'
+$base = (python proto.py check $p | ConvertFrom-Json).revision
+$scope = @('--file','studio/rename.json','--expected',$base,'--allow','kb','--nodes','title','--fields','props.button')
+python proto.py patch $p @scope
+```
+
+确认预演只列出 title 的 props.button 后再提交。提交时自动运行浏览器验收，单独修改入口文案时还会比较三个宽度的首页截图。按钮区域外有差异会保留诊断并阻止切换。
+
+```powershell
+python proto.py patch $p @scope --apply
+python proto.py history $p
+$current = (python proto.py check $p | ConvertFrom-Json).revision
+python proto.py restore $p --expected $current --revision $base
+```
+
+最后一条只预演恢复。确认后运行 `python proto.py restore $p --expected $current --revision $base --apply`。每个工程单独用一个目录，备份时保留 project.json 和整个 .snapshots。工程入口原子切换到已验证快照，快照包含需求、页面、动作约束、主题、种子和组件锁。依赖锁或组件目录摘要不一致会阻止加载，请用匹配的源版本打开。
+
+Studio 支持对实例属性、theme.accent、actions.delayMs 和 actions.nameLimit 进行 test 或 replace。主题影响全部节点，须逐项列出允许范围。业务代码和事件绑定由受信组件包维护。试点只支持单页模板和网页导出。
+
+## 接入 MCP
+
+先初始化工程，再把 [示例配置](../mcp.example.json) 中的两个占位符换成本机绝对目录。`python proto.py mcp work/library/project.json` 按工程版本选择工具。Studio 提供 check、describe、catalog_search、resolve、patch、history、restore、run_scenarios、preview 和 publish。preview 支持 normal、empty、duplicate 三个状态和 1440、1280、768 三种宽度。publish 的 web 输出只写本机。
+
+## 测试和源码打包
+
+```powershell
+npm test
+python -m unittest discover -s test -v
+python tools/release.py --zip build/ProtoAgent-source.zip
+```
+
+打包工具按文件清单收集源码，检查常见本机路径、凭据格式和包下载来源。在 Git 工作区还会核对已跟踪和未忽略文件名。已有同名压缩包不会被覆盖。发布前请复核实际暂存差异并确认项目自身许可。第三方来源与交付说明见[鸣谢](../ACKNOWLEDGMENTS.md)。
+
+## 画板 v1
+
+供 Agent 调用的本地组件原型生成器。命令行和 stdio MCP 共用同一个校验器、修改器和导出器。画板工程以 project.json 为唯一输入。生成器没有站点专用菜单、浏览器抓取、LLM 依赖或线上写操作。Agent 依据截图、界面或需求建模，模型负责重复生成、检查和局部更新。
+
+### 运行画板
+
+在 Windows 上以 Python 3.14.2、Node 24 和微软雅黑验证。基础依赖见 requirements.txt。PNG 需要 PATH 中的 pdftoppm。Windows 默认读取 C:/Windows/Fonts/msyh.ttc 与 msyhbd.ttc。其他环境用 PROTO_FONT_REGULAR 和 PROTO_FONT_BOLD 指向含中文的 TrueType 字体文件。首次安装时 npm ci 会在本地生成图标。重新生成可运行 npm run icons。
+
+```powershell
+python -m pip install -r requirements.txt
+npm ci
+python proto.py init work/project.json
+python proto.py check work/project.json
+python proto.py inspect work/project.json --page home
+python proto.py export work/project.json --format png --page home
+python proto.py export work/project.json --format pdf
+python proto.py export work/project.json --format svg
+python proto.py export work/project.json --format dev
+python proto.py mcp work/project.json
+```
+
+默认输出至项目旁的 `build/<revision>/<format>`。PNG 是单页预览。PDF 使用矢量文字、书签及文内跳转，前景链接裁开底层卡片热区。SVG 按画板保留文本和形状，图标为嵌入图像。导入设计软件时不承诺保留交互。rp1 是本地编译中间稿和资源目录。rp 是供 Axure RP 9 使用的一个可编辑文件，页面切换模拟状态，表单可编辑。没有从手工修改的 RP 或 SVG 反向合并到 JSON 的功能。
+
+### Axure 可选后端
+
+[zee-rp 0.4.11](https://github.com/LilZeeCN/zee-rp/releases/tag/v0.4.11) 是独立安装的可选依赖。[MITNC-1.0 许可](https://github.com/LilZeeCN/zee-rp/blob/v0.4.11/LICENSE) 含主体限制，涉及 Anthropic 或 Claude 的使用须先核对许可。包内没有再分发该编译器。按其说明使用 Node 20+ 及对应 Python 依赖，设置 PROTO_RP_COMPILER 为 scripts/proto.mjs 的绝对路径。若有本地 RP9，可设置 AXURE_APP_RP9 为 AxureRP9.exe 的路径。现有 RP 在 Axure 打开时不需要此编译器。
+
+```powershell
+python proto.py export work/project.json --format rp --out work/release
+python proto.py verify work/project.json --file work/release/prototype.rp
+```
+
+原生导出通过外部 CLI 编译，随后通过外部读取器回读交付文件，比对页面顺序、源控件 ID、事件、每个跳转目标、重复项和失效引用。编译日志包含本机路径与源数据，仅保存在本地。后端有自己的控件渲染和字体度量，PNG 是从同版 PDF 渲染的参考画面。
+
+### MCP 与更新
+
+参照 mcp.example.json 将绝对路径指向本机工程。一个服务进程只绑定一个项目，未写入用户全局配置。工具 create_project、describe、check、patch、history、restore、preview、publish 均通过 stdio 提供。publish 仅写本地。当路径不存在时先调用 create_project，存在时从 check 获取 revision，describe 读取 manifest、page、component、tokens、events、flows、schema 或 atom。
+
+```json
+{
+  "operations":[{"op":"replace","path":"/pages/home/nodes/name/label","value":"课程中心"}],
+  "expected":"调用 check 得到的 revision",
+  "allowed_pages":["home"],"dry_run":true
+}
+```
+
+先预演再将 dry_run 设为 false。共享组件导致范围外变化会被拒绝。CLI 用 patch 加 --file 指定只含 operations 数组的文件，--expected 指定版本，--allow 指定页面，--apply 才落盘。diff 用 --file 指向另一个工程文件。每次写入前将旧版存入项目目录的 .history，通过画板 MCP 的 history 查询及 restore 预演并恢复。画板 v1 的 CLI 不提供这两条命令。锁定、版本比较及同目录原子替换保护并发修改。每个项目使用独立目录。预演比较展开后的控件、顺序、画布、事件与标题，不能替代人工检查视觉语义。版本号反映源数据，升级渲染器另用新输出目录。
+
+### 模型
+
+- 查看 example/project.json 与 python proto.py schema example/project.json。页面和组件的 nodes 按绘制顺序保存，键是稳定 ID。组件实例用 use、args、x、y，参数用 $name，颜色引用用 ~token。嵌套组件采用局部坐标，最多 16 层。
+- 原子控件有 rect、text、icon、button、input、select、check。to 表示页面目标，bind 是字段名，event 引用 events 注册表。纯色覆盖层可设 overlay 以裁去背后相交的文字及表单。画板是固定尺寸。图标名等于 icons 目录中的 PNG 文件名去掉后缀。
+- 使用 flows 建立跨页面用例。拒绝未注册事件、重复标题、越界控件、断链、孤页、不可返回的路径及损坏的用例。截图请用 preview，交付前检查所有受影响页。evidence 可记录脱敏的证据说明。开发包 manifest 会包含该字段。
+
+### 前端复用
+
+将 dev/Prototype.tsx 与 screens.json 引入 React 工程，静态资源指向 dev/icons。manifest.json 包含来源和页面指纹，bindings.json 列出字段及操作。原始组件、色板、字段结构和图标许可单独提供。
+
+```tsx
+import {Prototype, type Screens} from './dev/Prototype'
+import data from './dev/screens.json'
+export function Demo(){
+  return <Prototype model={data as Screens} icons="/icons/"
+    onAction={async ({action,page,values})=>{
+      console.log(action,page,Object.keys(values[page]??{}))
+      return false // 仅演示阻止跳转，接入时换成业务适配器
+    }}/>
+}
+```
+
+不传 onAction 时直接演示，回调返回 false 或抛出错误则留在原页。按 action 显式分发给业务层，值按页面隔离。多步表单可读取 values 的相关页面，切勿直接提交所有页面的数据。render 可按页面和稳定元件 ID 替换单个控件。上线前仍需补全接口、权限、校验、内容数据、无障碍与响应式布局。
+
+### 画板测试
+
+python -m unittest discover -s test -v 验证 MCP、回滚、越界、影响范围、PDF 确定性及热区。安装 npm 依赖后，`node test/react.cjs <dev目录>` 在 jsdom 渲染每个状态并沿 flows 触发点击。只使用可信源工程及可信的外部编译器。

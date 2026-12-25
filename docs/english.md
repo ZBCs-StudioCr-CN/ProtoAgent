@@ -1,0 +1,39 @@
+# ProtoAgent
+
+[中文](../README.md) · [Live demo](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [Offline demo](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-v2-demo.zip) · [Axure, PDF, SVG and React sample](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-handoff.zip)
+
+ProtoAgent lets an AI assistant edit a local prototype within an explicit scope. Ask it to change one button, keep the dialog title intact, then show which pixels changed. In the included experiment, no pixels changed outside the button area across three viewport widths. Restoring the original snapshot reproduced all three home screen images byte for byte.
+
+![The teaching library demo](media/normal-1440.png)
+
+## Choose a workflow
+
+- **Recover a lost prototype.** Give authorized screenshots and a click path to an agent that can read images. Map repeated controls to components and verify navigation with named flows.
+- **Hand a Figma design to an Axure team.** Reconstruct frames and interactions in a v1 project. Use the optional external RP 9 compiler to export and check links. ProtoAgent does not read native .fig files, crawl a URL or round-trip arbitrary design tools.
+- **Test a working form.** Try the Chinese-language Studio demo. Search for `曝光参数`, star the result, then open `我的收藏`. Create a library with the existing name `虚拟现实` to test conflict handling. Change the name, submit and reload. The demo stores records locally.
+
+## Run locally
+
+Tested on Windows with Python 3.14 and Node.js 24. Run from the repository root.
+
+```sh
+python -m pip install -r requirements-studio.txt
+npm ci
+python -m playwright install chromium
+python proto.py studio-init work/library/project.json
+python proto.py scenarios work/library/project.json
+```
+
+Open the returned `file`. To connect a local agent, adapt [the stdio MCP configuration](../mcp.example.json). Studio currently supports two library templates. The separate v1 artboard engine supports custom page graphs and exports.
+
+```sh
+python proto.py check example/handoff/project.json
+python proto.py export example/handoff/project.json --format dev --out work/dev
+node test/react.cjs work/dev
+```
+
+PDF needs Chinese TrueType fonts. PNG additionally requires Poppler's pdftoppm. The [external RP compiler](https://github.com/LilZeeCN/zee-rp/releases/tag/v0.4.11) has a [restricted license](https://github.com/LilZeeCN/zee-rp/blob/v0.4.11/LICENSE) and is distributed separately.
+
+[Verification data](results.json) · [Report an issue](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/issues/new/choose) · [Third-party notices](../ACKNOWLEDGMENTS.md)
+
+This alpha has no project-wide open-source license yet.

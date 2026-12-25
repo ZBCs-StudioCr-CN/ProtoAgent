@@ -1,0 +1,238 @@
+"""Versioned multi-file workspaces for the bundled ProtoAgent Studio catalog."""
+from pathlib import Path
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+import uuid
+
+import jsonpatch
+from .model import read, dump, serialize, digest
+
+ROOT = Path(__file__).resolve().parents[1]
+STUDIO = ROOT / 'studio'
+FILES = {
+    'project': 'manifest.json', 'page': 'pages/main.json',
+    'requirements': 'requirements/task.json', 'fixtures': 'fixtures/seed.json',
+    'actions': 'actions/policy.json', 'theme': 'theme/tokens.json', 'lock': 'catalog.lock',
+}
+
+
+def checksum(file):
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def catalog_lock():
+    return {name: checksum(ROOT / name) for name in ('package-lock.json', 'studio/catalog.mts')}
+
+
+def compiler(raw, folder=None):
+    data = {k:v for k,v in raw.items() if k != 'lock'}
+    args = ['node', 'studio/compile.mjs']
+    args += ['build', str(folder.resolve())] if folder else ['check']
+    result = subprocess.run(args, cwd=ROOT, input=serialize(data), encoding='utf-8',
+                            capture_output=True, timeout=120)
+    if result.returncode:
+        raise ValueError(result.stderr[:1600])
+    if not folder:
+        return json.loads(result.stdout)
+
+
+def snapshot(path, rev):
+    if not re.fullmatch('[0-9a-f]{16}', rev):
+        raise ValueError('invalid revision')
+    return path.parent / '.snapshots' / rev
+
+
+def load_snapshot(path, rev):
+    folder = snapshot(path, rev)
+    raw = {k:read(folder / f) for k,f in FILES.items()}
+    if revision(raw) != rev:
+        raise ValueError('snapshot digest mismatch')
+    return raw
+
+
+def revision(raw):
+    return digest({k:raw[k] for k in FILES})
+
+
+def save_snapshot(path, raw):
+    rev = revision(raw)
+    folder = snapshot(path, rev)
+    if not folder.exists():
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=folder.parent) as td:
+            stage = Path(td) / 'candidate'
+            for k,f in FILES.items():
+                dump(stage / f, raw[k])
+            os.replace(stage, folder)
+    load_snapshot(path, rev)
+    return rev
+
+
+@contextmanager
+def exclusive(path):
+    lock = path.with_suffix('.lock')
+    lock.touch(exist_ok=False)
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def initialize(path, template='library'):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with exclusive(path):
+        if path.exists():
+            raise FileExistsError(path)
+        data = read(STUDIO / 'blueprint.json')
+        data['project'].update(template=template, id='pa-'+uuid.uuid4().hex)
+        if template == 'compact':
+            elements = data['page']['elements']
+            elements['workspace']['children'].remove('detail')
+            del elements['detail']
+        data['lock'] = catalog_lock()
+        compiler(data)
+        rev = save_snapshot(path, data)
+        dump(path, dict(version=2, revision=rev, archived=[]))
+    return Workspace(path).summary()
+
+
+class Workspace:
+    def __init__(self, path):
+        self.path = path
+        self.index = read(path)
+        if self.index.get('version') != 2:
+            raise ValueError('expected Studio project')
+        self.rev = self.index['revision']
+        self.raw = load_snapshot(path, self.rev)
+        if self.raw['lock'] != catalog_lock():
+            raise ValueError('catalog lock mismatch, restore the matching source and package lock')
+        self.catalog = compiler(self.raw)
+        self.nodes = self.raw['page']['elements']
+        self.page = self.raw['project']['entry']
+
+    def summary(self):
+        return dict(version=2, revision=self.rev, **self.raw['project'],
+                    nodes=len(self.nodes), requirement=self.raw['requirements']['id'])
+
+    def search(self, query=''):
+        return dict(matches=[c for c in self.catalog if query.casefold() in
+                    json.dumps(c, ensure_ascii=False).casefold()])
+
+    def resolve(self, node):
+        element = self.nodes[node]
+        return dict(id=node, page=self.page, element=element,
+                    contract=next(c for c in self.catalog if c['type']==element['type']),
+                    references=[k for k,v in self.nodes.items() if node in v.get('children',[])],
+                    requirement=self.raw['requirements']['id'] if node in self.raw['requirements']['nodes'] else None)
+
+    def describe(self, section='manifest', key=''):
+        if section == 'manifest':
+            return dict(**self.summary(), fingerprints={n:digest(v) for n,v in self.nodes.items()},
+                        lock=self.raw['lock'], cases=self.raw['requirements']['cases'])
+        if section == 'node':
+            return self.resolve(key)
+        if section == 'page' and key and key != self.page:
+            raise ValueError('unknown page')
+        if section == 'fixtures':
+            return dict(items=self.raw[section])
+        return self.raw[section]
+
+    def history(self):
+        return dict(current=self.rev, archived=self.index['archived'])
+
+    def patch(self, operations, expected, allowed_pages, allowed_nodes, allowed_fields, dry_run=True):
+        if not isinstance(operations, list) or not 1 <= len(operations) <= 100:
+            raise ValueError('expected 1..100 operations')
+        if set(allowed_pages or []) != {self.page} or not allowed_fields or not allowed_nodes:
+            raise ValueError('explicit page, node and field scope required')
+        scope = set(allowed_nodes)
+        if not scope <= self.nodes.keys():
+            raise ValueError('unknown node in scope')
+        changed, fields = set(), set()
+        for op in operations:
+            if op.get('op') not in ('replace','test'):
+                raise ValueError('only replace/test for registered fields')
+            pointer = op['path']
+            node_field = re.fullmatch(r'/page/elements/([A-Za-z][A-Za-z0-9_-]*)/props/([A-Za-z][A-Za-z0-9_-]*)',pointer)
+            if node_field:
+                node, prop = node_field.groups()
+                field = 'props.' + prop
+                users = {node}
+            elif pointer in ('/theme/accent','/actions/delayMs','/actions/nameLimit'):
+                field = pointer[1:].replace('/','.')
+                users = set(self.nodes) if field.startswith('theme.') else {
+                    n for n,v in self.nodes.items() if v['type'] == 'CreateLibrary'}
+            else:
+                raise ValueError('unregistered field: '+pointer)
+            if field not in allowed_fields or not users <= scope:
+                raise ValueError('out of scope: '+pointer)
+            if op['op'] != 'test':
+                changed.update(users)
+                fields.add(field)
+        candidate = jsonpatch.apply_patch(self.raw, operations, in_place=False)
+        return self._transition(candidate, expected, changed, fields, dry_run)
+
+    def restore(self, revision, expected, dry_run=True):
+        if revision not in self.index['archived']:
+            raise ValueError('revision is not archived')
+        candidate = load_snapshot(self.path, revision)
+        changed = {k for k,v in self.nodes.items() if candidate['page']['elements'].get(k)!=v}
+        if self.raw['theme'] != candidate['theme'] or self.raw['actions'] != candidate['actions']:
+            changed.update(self.nodes)
+        return self._transition(candidate, expected, changed, {'restore'}, dry_run)
+
+    def _transition(self, candidate, expected, nodes, fields, dry_run):
+        if self.rev != expected or read(self.path) != self.index:
+            raise ValueError('revision conflict')
+        if candidate['lock'] != self.raw['lock']:
+            raise ValueError('catalog mismatch')
+        compiler(candidate)
+        rev = revision(candidate)
+        report = dict(before=self.rev, after=rev, affected=[self.page] if rev!=self.rev else [],
+                      nodes=sorted(nodes), fields=sorted(fields), cases=self.raw['requirements']['cases'],
+                      unchanged={k:digest(v) for k,v in self.nodes.items() if k not in nodes},
+                      dry_run=dry_run)
+        if dry_run or rev == self.rev:
+            return report
+        with exclusive(self.path):
+            if read(self.path) != self.index:
+                raise ValueError('revision conflict')
+            save_snapshot(self.path, candidate)
+            # Only validated snapshots can become the working version.
+            compare = self.raw if fields == {'props.button'} else None
+            report['verification'] = evaluate(self.path, candidate, compare)
+            if read(self.path) != self.index:
+                raise ValueError('revision conflict')
+            load_snapshot(self.path, rev)
+            archived = [self.rev] + [r for r in self.index['archived'] if r!=rev]
+            dump(self.path, dict(version=2, revision=rev, archived=archived))
+        return report
+
+
+def evaluate(path, raw, compare=None):
+    from studio.scenarios import verify
+    rev = revision(raw)
+    base = path.parent / 'build' / rev
+    base.mkdir(parents=True, exist_ok=True)
+    output = Path(tempfile.mkdtemp(prefix='review-',dir=base))
+    try:
+        compiler(raw, output)
+        if compare:
+            compiler(compare, output / 'before')
+        report = verify(output, raw, compare)
+        files = {f.name:checksum(f) for f in output.iterdir() if f.is_file()}
+        renderer = {f.name:checksum(f) for f in STUDIO.iterdir()
+                    if f.suffix in ('.mts','.tsx','.mjs','.css','.py')}
+        manifest = dict(revision=rev, lock=raw['lock'], renderer=renderer,
+                        artifacts=files, delivery=digest([rev,renderer,files]), **report)
+        dump(output / 'report.json', manifest)
+        return dict(revision=rev, file=str(output / 'index.html'), report=str(output / 'report.json'),
+                    cases=report['passed'], visual=report.get('visual'))
+    except Exception as exc:
+        dump(output / 'failure.json', dict(revision=rev, error=str(exc)))
+        raise RuntimeError(f'candidate failed, see {output}: {exc}') from exc

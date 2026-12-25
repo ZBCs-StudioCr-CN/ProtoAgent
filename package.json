@@ -1,0 +1,30 @@
+{
+  "name": "protoagent",
+  "version": "2.0.0-alpha.1",
+  "private": true,
+  "engines": {"node": ">=24"},
+  "scripts": {
+    "icons": "node icons.cjs",
+    "prepare": "node icons.cjs --missing",
+    "typecheck": "tsc -p studio",
+    "test": "npm run typecheck && node --test test/catalog.mjs"
+  },
+  "dependencies": {
+    "@json-render/core": "0.24.0",
+    "@json-render/react": "0.24.0",
+    "antd": "6.7.5",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "lucide-static": "1.96.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3",
+    "esbuild": "0.28.2",
+    "jsdom": "31.3.0"
+  }
+}

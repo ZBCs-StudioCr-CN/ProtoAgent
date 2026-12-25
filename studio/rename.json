@@ -1,0 +1,12 @@
+[
+  {
+    "op": "test",
+    "path": "/page/elements/title/props/button",
+    "value": "新建知识库"
+  },
+  {
+    "op": "replace",
+    "path": "/page/elements/title/props/button",
+    "value": "创建知识库"
+  }
+]

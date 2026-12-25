@@ -1,0 +1,92 @@
+"""Studio entry points, bound to one local workspace."""
+from pathlib import Path
+from .studio import Workspace, evaluate, initialize, read
+
+
+def run_cli(args, path):
+    if args.cmd == 'studio-init':
+        return initialize(path, args.template)
+    if args.cmd == 'mcp':
+        return serve(path)
+    current = Workspace(path)
+    if args.cmd == 'check':
+        return current.summary()
+    if args.cmd == 'inspect':
+        if args.node:
+            return current.resolve(args.node)
+        return current.describe('page',args.page) if args.page else current.describe()
+    if args.cmd == 'catalog':
+        return current.search(args.query)
+    if args.cmd == 'history':
+        return current.history()
+    if args.cmd == 'restore':
+        return current.restore(args.revision, args.expected, not args.apply)
+    if args.cmd == 'patch':
+        return current.patch(read(args.file), args.expected, args.allow, args.nodes, args.fields, not args.apply)
+    if args.cmd == 'scenarios':
+        return evaluate(path, current.raw)
+    raise ValueError("Studio supports scenarios for interactive delivery. Use a v1 project for fixed artboards.")
+
+
+def serve(path):
+    from mcp.server.fastmcp import FastMCP, Image
+    api = FastMCP('ProtoAgent Studio')
+
+    @api.tool()
+    def check() -> dict[str,object]:
+        """Check the project snapshot, registry and references."""
+        return Workspace(path).summary()
+
+    @api.tool()
+    def describe(section:str='manifest', key:str='') -> dict[str,object]:
+        """Read manifest, page, node, requirements, actions, theme or fixtures."""
+        return Workspace(path).describe(section,key)
+
+    @api.tool()
+    def catalog_search(query:str='') -> dict[str,object]:
+        """Find registered components by name, purpose, field or action."""
+        return Workspace(path).search(query)
+
+    @api.tool()
+    def resolve(node:str) -> dict[str,object]:
+        """Return a node and its component contract and references."""
+        return Workspace(path).resolve(node)
+
+    @api.tool()
+    def patch(operations:list[dict], expected:str, allowed_pages:list[str], allowed_nodes:list[str],
+              allowed_fields:list[str], dry_run:bool=True) -> dict[str,object]:
+        """Preview scoped test/replace edits. Applying verifies the candidate in Chromium first."""
+        return Workspace(path).patch(operations, expected, allowed_pages, allowed_nodes, allowed_fields, dry_run)
+
+    @api.tool()
+    def history() -> dict[str,object]:
+        """List earlier revisions."""
+        return Workspace(path).history()
+
+    @api.tool()
+    def restore(revision:str, expected:str, dry_run:bool=True) -> dict[str,object]:
+        """Preview or verify and restore a snapshot."""
+        return Workspace(path).restore(revision,expected,dry_run)
+
+    @api.tool()
+    def run_scenarios() -> dict[str,object]:
+        """Exercise offline acceptance journeys and render the three review states."""
+        return evaluate(path,Workspace(path).raw)
+
+    @api.tool()
+    def preview(page:str, state:str='normal', width:int=1440) -> Image:
+        """Render normal, empty or duplicate at 1440, 1280 or 768 CSS pixels."""
+        current = Workspace(path)
+        if page != current.page or state not in ('normal','empty','duplicate') or width not in (1440,1280,768):
+            raise ValueError('unknown preview')
+        folder = Path(evaluate(path,current.raw)['file']).parent
+        return Image(data=(folder / f'{state}-{width}.png').read_bytes(),format='png')
+
+    @api.tool()
+    def publish(format:str='web') -> dict[str,object]:
+        """Validate and deliver a local offline web package. No external publish."""
+        if format!='web':
+            raise ValueError('Studio currently supports web')
+        return evaluate(path,Workspace(path).raw)
+
+    api.run(transport='stdio')
