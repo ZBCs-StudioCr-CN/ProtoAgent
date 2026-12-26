@@ -15,9 +15,9 @@
 
 ## 当前源码：本机组件导入与跨工程复用
 
-在 alpha.1 发布包之后，Studio 新增声明式 JSON 展示组件导入。源代码决策沿用现有 `@json-render` 注册表、Zod 校验和快照机制；共享库放在本机用户目录，使用时把定义固定进工程快照。参考了 [json-render 的 catalog](https://json-render.dev/docs/catalog) 与 [Zod 文档](https://zod.dev/basics) 的公开接口，没有复制第三方项目文件。自定义 React/Vue 脚本和新业务动作仍需扩展运行时。
+Studio 将声明式 JSON 展示组件保存在本地共享库，并将所用版本的完整定义写入工程快照。
 
-本机验证：`npm test` 通过 TypeScript 检查和 5 项 Node 测试；`python -m unittest discover -s test -v` 通过 12 项 Python 测试，其中 Studio 6 项覆盖 MCP 导入、两个工程复用同一版本、库文件删除后已有工程仍可打开、恢复旧快照。另用 CLI 实际导入 `CourseNotice`，预演后应用，工程从 6 个节点变为 7 个节点。应用时 Chromium 在 1440、1280、768 三种宽度检查组件标题与正文，并执行原有 12 项业务场景，输出离线网页和报告。旧的 `library` 与 `compact` 工程均可 `check`。这些结果针对当前源码，页首 alpha.1 发布包的原始测试数据保持原样。
+`npm test` 通过 TypeScript 检查和 5 项 Node 测试。`python -m unittest discover -s test -v` 通过 12 项 Python 测试，其中 Studio 6 项覆盖 MCP 导入、两个工程复用同一版本、库文件删除后已有工程仍可打开、恢复旧快照。另用 CLI 实际导入 `CourseNotice`，预演后应用，工程从 6 个节点变为 7 个节点。应用时 Chromium 在 1440、1280、768 三种宽度检查组件标题与正文，并执行原有 12 项业务场景，输出离线网页和报告。旧的 `library` 与 `compact` 工程均可 `check`。这些结果针对当前源码，页首 alpha.1 发布包的原始测试数据保持原样。
 
 ## 新建组件和修改实例
 

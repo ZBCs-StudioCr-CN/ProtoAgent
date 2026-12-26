@@ -11,10 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = """
 .gitattributes .gitignore README.md ACKNOWLEDGMENTS.md proto.py icons.cjs
 package.json package-lock.json mcp.example.json requirements.txt requirements-studio.txt
-engine/__init__.py engine/export.py engine/model.py engine/verify.py engine/vector.py
+engine/__init__.py engine/export.py engine/model.py engine/verify.py engine/vector.py engine/sketch.py
 engine/Prototype.tsx engine/studio.py engine/studio_api.py example/project.json
 studio/blueprint.json studio/rename.json studio/catalog.mts studio/repository.mts
 example/course-notice.json example/course-notice-props.json example/nav-card.json
+example/tide/project.json docs/media/tide.png docs/media/tide-detail.png docs/media/tide-ticket.png docs/sketch.md
 studio/workspace.tsx studio/workspace.css studio/scenarios.py studio/compile.mjs studio/tsconfig.json
 test/test_engine.py test/test_studio.py test/catalog.mjs test/react.cjs tools/release.py
 example/handoff/project.json example/add-favorites.json docs/agent.md CONTRIBUTING.md .github/ISSUE_TEMPLATE/bug.yml

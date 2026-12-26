@@ -43,7 +43,8 @@ class Tests(unittest.TestCase):
         async with stdio_client(server) as (reader,writer):
             async with ClientSession(reader,writer) as sess:
                 await sess.initialize()
-                self.assertEqual({t.name for t in (await sess.list_tools()).tools},set('create_project describe check history patch restore preview publish'.split()))
+                self.assertEqual({t.name for t in (await sess.list_tools()).tools},set(
+                    'create_project describe check history patch restore preview publish sketch_inspect sketch_import sketch_text_patch'.split()))
                 async def call(tool,**args):
                     r=await sess.call_tool(tool,args)
                     self.assertFalse(r.isError,str(r.content)[:180])

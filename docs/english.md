@@ -2,9 +2,13 @@
 
 [中文](../README.md) · [Live demo](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [Offline demo](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-v2-demo.zip) · [Axure, PDF, SVG and React sample](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-handoff.zip)
 
-ProtoAgent gives your AI assistant the building blocks of a traditional prototyping tool. In a local v1 artboard project, an agent can [define a reusable card](../example/nav-card.json), place it on two screens and wire the buttons to different destinations. Studio v2 lets the agent edit exposed fields in two bundled knowledge-base templates. Current source also imports declarative JSON display components into a local library shared across projects. The live demo shows the bundled prototype. Editing requires a local MCP or CLI client. There is no hosted file storage.
+ProtoAgent is a local prototyping editor for AI agents. The v1 artboard engine supports reusable components, multi-page flows and scoped edits. Studio v2 provides two interactive knowledge-base templates and a shared local library of JSON display components.
 
-Describe a product flow to an AI assistant. Through MCP or the CLI, the assistant can inspect a project, reuse components, wire up navigation, preview a change and roll it back. You review the working prototype. Ask it to change one button, keep the dialog title intact, then show which pixels changed. In the included experiment, no pixels changed outside the button area across three viewport widths. Restoring the original snapshot reproduced all three home screen images byte for byte.
+## Tide Cinema
+
+The [sample project](../example/tide/project.json) covers three screenings across seven artboards. A shared poster changes with the time of day. Designers can edit grouped Sketch layers, reviewers can follow links in a PDF and developers can use the React package. [Sketch handoff](sketch.md) also supports single-artboard import and proposals for single-line text edits when layer IDs and revision metadata survive the round trip.
+
+![Tide Cinema screening schedule](media/tide.png)
 
 ## Why use a component project
 
@@ -16,17 +20,15 @@ Asking an AI to write one HTML page is a fast way to show an idea. ProtoAgent gi
 | Small change | Locate code and check side effects | Scope a patch to a page, node and field before applying it |
 | Interaction | Add and maintain tests separately | Check named navigation flows and run Studio browser scenarios |
 | Handoff | Relearn the page code and conventions | Read stable IDs, component contracts, revisions and restore history |
-| Delivery | Build other formats separately | Export a v1 artboard project to PDF, SVG, React and optional Axure RP 9 |
+| Delivery | Build other formats separately | Export a v1 artboard project to Sketch, PDF, SVG, React and optional Axure RP 9 |
 
 This compares the workflow of generating a single HTML page. A well-engineered web project can also use components and tests. ProtoAgent packages these editing and review operations as tools an AI agent can call. Direct HTML remains useful for a quick one-page demonstration. Studio can import JSON display components, while new business actions still require runtime registration. The two ProtoAgent project models do not yet convert automatically.
 
 ![The teaching library demo](media/normal-1440.png)
 
-## Give your agent a task
+## Reusing components
 
-> Reuse the Go button in the starter artboard. Add a Favorites screen with an empty state and a way back. Keep the existing detail flow working.
-
-[Inspect the three operations](../example/add-favorites.json) or follow the [agent walkthrough](agent.md). This example adds two instances of a shared component and verifies both navigation flows. In Studio, the agent can instead search registered components and scope edits to a single property.
+The [Favorites example](../example/add-favorites.json) adds a screen and two instances of the Go button. Both the new route and the existing detail flow remain available. The [agent walkthrough](agent.md) covers scope checks, previews and rollback.
 
 ## Other ways to use the editor
 
