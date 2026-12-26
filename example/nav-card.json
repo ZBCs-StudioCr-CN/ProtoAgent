@@ -1,0 +1,24 @@
+[
+  {
+    "op": "add",
+    "path": "/components/NavCard",
+    "value": {
+      "params": ["title", "caption", "target"],
+      "nodes": {
+        "panel": {"kind":"rect","x":0,"y":0,"w":576,"h":96,"radius":14,"fill":"#EEF2FF"},
+        "title": {"kind":"text","x":24,"y":28,"w":330,"h":40,"size":18,"bold":true,"label":"$title"},
+        "action": {"use":"Go","x":382,"y":28,"args":{"caption":"$caption","target":"$target"}}
+      }
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/pages/home/nodes/open",
+    "value": {"use":"NavCard","x":32,"y":100,"args":{"title":"摄影与光线","caption":"查看课程","target":"details"}}
+  },
+  {
+    "op": "replace",
+    "path": "/pages/details/nodes/back",
+    "value": {"use":"NavCard","x":32,"y":100,"args":{"title":"浏览更多课程","caption":"返回知识库","target":"home"}}
+  }
+]

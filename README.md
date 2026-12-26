@@ -1,10 +1,13 @@
-# ProtoAgent · 给 AI 用的组件原型编辑器
+# ProtoAgent · 专为 AI 智能体设计的组件式交互原型编辑器
 
-**你描述要做什么，AI 负责选组件、搭页面、接交互。下一轮，接着改同一份原型。**
+**你提需求，AI 像产品经理使用传统原型工具一样，选组件、搭页面、连交互。评审后，继续改同一份原型。**
 
-[接入 AI 助手](docs/agent.md) · [使用手册](docs/guide.md) · [体验生成的原型](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [测试记录](docs/verification.md) · [下载示例](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/tag/v2.0.0-alpha.1) · [English](docs/english.md)
+[接入 AI 助手](docs/agent.md) · [使用手册](docs/guide.md) · [体验知识库样例](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [测试记录](docs/verification.md) · [下载示例](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/tag/v2.0.0-alpha.1) · [English](docs/english.md)
 
-ProtoAgent 让支持 **MCP 或命令行** 的 AI Agent 拥有一套本地原型编辑工具。人决定产品怎么用、效果是否合适。AI 读取组件、属性、动作和引用关系，用结构化补丁编辑工程。每一次修改都能先看影响范围，再决定是否保存。
+ProtoAgent 在本机运行。你把需求发给支持 **MCP 或命令行** 的 AI 助手，它调用编辑器，把组件、页面和交互保存在同一份工程里。下次只想改一个按钮，可以先看会影响哪些页面和控件，再决定是否保存，改错了也能回滚。
+
+- **想让 AI 自己搭页面？** 用画板 v1。AI 可以把基础控件组合成新组件，在多个页面复用并设置跳转。[试做一张两页共用的导航卡](docs/agent.md#创建并复用导航卡)
+- **想试表单、收藏和失败重试？** [打开 Studio 知识库样例](https://zbcs-studiocr-cn.github.io/ProtoAgent/)。网页展示生成结果。要让 AI 修改原型，需在本地连接编辑器。当前 Studio 只支持修改已有模板开放的字段。
 
 ## 为什么让 AI 编辑组件工程
 
@@ -25,7 +28,7 @@ ProtoAgent 让支持 **MCP 或命令行** 的 AI Agent 拥有一套本地原型�
 
 > **第一轮**　给老师做一个知识库。能搜索课程、收藏资料，还能新建问答库。创建失败时，保留已经填好的内容。
 
-AI 可以从 Studio 模板开始，查找已注册的组件和动作。下面是同一份原型的两种视角。
+这个例子使用 Studio 自带的教师知识库模板。搜索、收藏和重试已在模板中实现，AI 可以查询组件和动作，调整开放的属性。下面是同一份原型的两种视角。
 
 | AI 读写的组件 | 人能操作的界面 |
 | --- | --- |
@@ -94,6 +97,12 @@ python proto.py check work/library/project.json
 | 交付 | 本地交互网页、九张状态图和验收报告 | PNG、可跳转 PDF、SVG、React 开发包、可选 Axure RP 9 |
 
 当前 **v2.0.0-alpha.1** 的 Studio 提供两个教师知识库模板。扩展新的业务行为需要先实现并注册组件。两种工程有各自的模型和输出能力，尚不支持自动互转。ProtoAgent 本身无需模型密钥，AI 能力由你选用的客户端提供。
+
+## 能上传自己的组件吗？工程存在哪里？
+
+画板支持通过 [JSON 补丁](example/nav-card.json)定义组合组件，定义随工程保存。Studio 的新组件需要在源码中实现并[注册](studio/catalog.mts)。目前没有组件文件上传接口、跨工程共享组件库或云端文件存储服务。
+
+工程保存在你指定的本地目录。画板的组件和页面在 `project.json` 中，历史版本在 `.history/`。Studio 的 `project.json` 是版本索引，备份或迁移时要一起带上 `.snapshots/`，并保留匹配的源码和依赖版本。样例网页中的收藏和新建记录只在当前浏览器中保存。[查看存储与备份说明](docs/guide.md#组件和文件存在哪里)
 
 ## 把编辑好的原型交给团队
 

@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [安装与命令手册](guide.md)
 
-ProtoAgent 是给 AI 用的组件原型编辑器。它提供工具和工程模型。由你使用的 AI 客户端理解需求、选择组件并发起编辑。你可以把这个文件交给 Agent 作为工作指南。
+ProtoAgent 是专为 AI 智能体设计的组件式交互原型编辑器。由你使用的 AI 客户端理解需求、选择组件并发起编辑。你可以把这个文件交给 Agent 作为工作指南。
 
 ## 连接一个工程
 
@@ -12,6 +12,43 @@ ProtoAgent 是给 AI 用的组件原型编辑器。它提供工具和工程模�
 - **CLI**　让具备命令行能力的 Agent 在仓库根目录运行 `python proto.py`。每条命令都带上工程文件路径。无需另启 MCP 服务。
 
 不要直接编辑 build 中的网页。交接 Studio 工程时一起保留 project.json 和 .snapshots。交接画板工程时保留 project.json 和需要的 .history。工程内容和测试结果以本机文件为准。
+
+## 创建并复用导航卡
+
+> 把首页和详情页原来的两个按钮升级为导航卡。首页显示「摄影与光线」，点击「查看课程」进入详情。详情页点击「返回知识库」回到首页。以后要改卡片底色，只改一处。
+
+在画板 v1 中，AI 可以读取 `Go` 按钮的参数，将它与背景矩形、标题组合成 `NavCard`，再给两处实例分别传入标题、按钮文字和目标页。[查看完整补丁](../example/nav-card.json)。这里新增的是工程里的组件定义，沿用已有的基础控件和跳转能力。
+
+安装 [Python 依赖](../requirements.txt) 后，在仓库根目录打开 PowerShell，用新目录复现。
+
+```powershell
+$p = 'work/cards/project.json'
+python proto.py init $p
+$base = (python proto.py check $p | ConvertFrom-Json).revision
+python proto.py inspect $p
+python proto.py inspect $p --page home
+python proto.py inspect $p --page details
+$change = @('patch',$p,'--file','example/nav-card.json','--expected',$base,'--allow','home','details')
+python proto.py @change
+```
+
+预演应只列出 `details` 和 `home`。确认后保存，检查 `componentUsers.NavCard` 是否列出了两页，并导出预览。
+
+```powershell
+python proto.py @change --apply
+python proto.py inspect $p
+python proto.py export $p --format png --page home
+python proto.py export $p --format png --page details
+```
+
+PNG 用于看布局。要验证点击，在完成 `npm ci` 后执行下面两条命令。也可以通过 MCP 调用 `describe(section="component", key="NavCard")` 阅读新组件定义。
+
+```powershell
+python proto.py export $p --format dev --out work/cards/review
+node test/react.cjs work/cards/review
+```
+
+用同样的思路修改 `/components/NavCard/nodes/panel/fill` 会影响两页。只改 `/pages/home/nodes/open/args/caption` 则只影响首页。可让 AI 分别预演这两种改动，核对影响范围。
 
 ## 复用一个组件，新增一条流程
 

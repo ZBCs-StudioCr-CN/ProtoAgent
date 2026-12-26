@@ -1,6 +1,8 @@
-# ProtoAgent · A component-based prototype editor for AI agents
+# ProtoAgent · A component-based interactive prototyping tool for AI agents
 
 [中文](../README.md) · [Live demo](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [Offline demo](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-v2-demo.zip) · [Axure, PDF, SVG and React sample](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-handoff.zip)
+
+ProtoAgent gives your AI assistant the building blocks of a traditional prototyping tool. In a local v1 artboard project, an agent can [define a reusable card](../example/nav-card.json), place it on two screens and wire the buttons to different destinations. Studio v2 lets the agent edit exposed fields in two bundled knowledge-base templates. The live demo shows the resulting prototype. Editing requires a local MCP or CLI client. There is no component upload service or hosted file storage.
 
 Describe a product flow to an AI assistant. Through MCP or the CLI, the assistant can inspect a project, reuse components, wire up navigation, preview a change and roll it back. You review the working prototype. Ask it to change one button, keep the dialog title intact, then show which pixels changed. In the included experiment, no pixels changed outside the button area across three viewport widths. Restoring the original snapshot reproduced all three home screen images byte for byte.
 

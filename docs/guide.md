@@ -1,4 +1,4 @@
-# ProtoAgent 使用手册 · 给 AI 用的组件原型编辑器
+# ProtoAgent 使用手册 · 专为 AI 智能体设计的组件式交互原型编辑器
 
 [首页](../README.md) · [AI 编辑步骤](agent.md) · [交付案例](workflows.md) · [验收记录](verification.md)
 
@@ -8,6 +8,15 @@
 | --- | --- | --- |
 | Studio v2 试用版 | 在已注册模板中按节点修改属性，复测表单与数据行为 | 可离线打开的网页、九张状态图和验收报告 |
 | 画板 v1 | 复用自定义组件，增删页面、节点、跳转和流程 | PNG、PDF、SVG、React 开发包和可选 RP9 |
+
+## 组件和文件存在哪里
+
+- **画板 v1**　`project.json` 保存组件定义、实例、页面和流程。`patch --file` 读取本地 JSON 操作列表。通过 `add` 写入 `/components/组件名`，再用 `use` 和 `args` 引用。[创建导航卡的例子](agent.md#创建并复用导航卡)展示了完整流程。备份历史版本时带上同目录的 `.history/`。
+- **Studio v2**　`project.json` 记录当前和历史版本，`.snapshots/<版本>/` 保存页面、动作、主题、示例数据和组件锁等文件。组件定义见 [catalog.mts](../studio/catalog.mts)，渲染实现见 [workspace.tsx](../studio/workspace.tsx)。当前补丁只允许 `test` 和 `replace`，可改已有实例的开放属性、主题强调色、模拟延迟和名称长度限制。新增组件类型要扩展源码并注册，旧工程需要匹配其组件锁。
+- **交付文件**　Studio 的网页、状态图和报告位于工程旁的 `build/<版本>/review-…/`。画板使用 `export --out` 可另选输出目录。MCP 的 `publish` 只生成本地文件。
+- **示例数据**　知识库网页把收藏和新建记录存在浏览器的 `localStorage`，不可用时只在当前页面内存中保留。记录不会写回工程源文件。
+
+这两种工程都没有通用的组件上传接口或云端素材库。把 React、Vue 或设计稿文件放进工程目录，编辑器不会自动将它们注册为可用组件。
 
 ## 试用 Studio
 
