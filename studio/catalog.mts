@@ -57,31 +57,54 @@ const actions = {
   "studio.openCreate": { description: "打开表单" },
   "library.create": { description: "提交已校验草稿并显示新记录" },
 };
-export const protoCatalog = defineCatalog(schema, {
-  components: parts,
-  actions,
+export const customComponent = z.strictObject({
+  type: key,
+  version: z.string().regex(/^\d+\.\d+\.\d+$/),
+  description: label,
+  fields: z.record(key, z.strictObject({ label, maxLength: z.int().min(1).max(500) })),
+  view: z.strictObject({ kind: z.enum(["panel", "banner"]), title: key, body: key }),
 });
+export type CustomComponent = z.infer<typeof customComponent>;
+export function componentDefinitions(custom: CustomComponent[] = []) {
+  const dynamic: Record<string, { description: string; props: z.ZodType<Record<string,string>> }> = {};
+  for (const item of custom) {
+    if (Object.hasOwn(parts, item.type) || Object.hasOwn(dynamic, item.type))
+      throw Error("Duplicate component type: " + item.type);
+    if (!Object.keys(item.fields).length || !item.fields[item.view.title] || !item.fields[item.view.body])
+      throw Error("Invalid component fields: " + item.type);
+    dynamic[item.type] = {
+      description: item.description,
+      props: z.strictObject(Object.fromEntries(Object.entries(item.fields).map(([name, field]) =>
+        [name, z.string().trim().min(1).max(field.maxLength)]))) as z.ZodType<Record<string,string>>,
+    };
+  }
+  return { ...parts, ...dynamic } as Record<string, { description: string; props: z.ZodType<any> }>;
+}
+export function makeCatalog(custom: CustomComponent[] = []) {
+  return defineCatalog(schema, { components: componentDefinitions(custom), actions });
+}
+export const protoCatalog = makeCatalog();
 const base = ["Heading", "Toolbar", "Collection", "CreateLibrary"];
 export const templates = { library: [...base, "LibraryDetail"], compact: base };
 const bindings: Record<string, Record<string, string>> = {
   Heading: { press: "studio.openCreate" },
   CreateLibrary: { submit: "library.create" },
 };
-export function catalogEntries() {
-  return Object.entries(parts).map(([type, item]) => ({
+export function catalogEntries(custom: CustomComponent[] = []) {
+  return Object.entries(componentDefinitions(custom)).map(([type, item]) => ({
     type,
     description: item.description,
     props: z.toJSONSchema(item.props),
     events: bindings[type] ?? {},
     templates: Object.keys(templates).filter(
       (k) =>
-        type === "Workspace" ||
+        type === "Workspace" || custom.some((item) => item.type === type) ||
         templates[k as keyof typeof templates].includes(type),
     ),
   }));
 }
 const element = z.strictObject({
-  type: z.enum(Object.keys(parts) as (keyof typeof parts)[]),
+  type: key,
   props: z.record(key, z.unknown()),
   children: z.array(key).optional(),
   on: z
@@ -133,11 +156,13 @@ const contract = z.strictObject({
     unique: z.literal("collection"),
   }),
   fixtures: z.array(libraryRecord).min(1),
+  custom: z.array(customComponent).optional(),
   page: z.strictObject({ root: key, elements: z.record(key, element) }),
 });
 export type ProtoProject = z.infer<typeof contract>;
 export function validateProject(input: unknown) {
   const data = contract.parse(input);
+  const definitions = componentDefinitions(data.custom);
   const { elements, root } = data.page;
   const visited = new Set<string>();
   function visit(id: string) {
@@ -145,7 +170,9 @@ export function validateProject(input: unknown) {
     if (!Object.hasOwn(elements, id) || visited.has(id))
       throw Error("Invalid or repeated reference: " + id);
     visited.add(id);
-    parts[node.type].props.parse(node.props);
+    const definition = definitions[node.type];
+    if (!definition) throw Error("Unknown component type: " + node.type);
+    definition.props.parse(node.props);
     const events = bindings[node.type] ?? {};
     if (
       Object.keys(events).length !== Object.keys(node.on ?? {}).length ||
@@ -165,7 +192,9 @@ export function validateProject(input: unknown) {
   const slots = layout.children?.map((id) => elements[id].type);
   if (
     layout.type !== "Workspace" ||
-    slots?.join() !== templates[data.project.template].join()
+    slots?.slice(0, templates[data.project.template].length).join() !== templates[data.project.template].join() ||
+    slots.slice(templates[data.project.template].length).some((type) =>
+      !data.custom?.some((item) => item.type === type))
   )
     throw Error("Template mismatch");
   const refs = data.requirements.nodes.map((id) => elements[id]?.type);

@@ -13,6 +13,8 @@ ProtoAgent 是专为 AI 智能体设计的组件式交互原型编辑器。由�
 
 不要直接编辑 build 中的网页。交接 Studio 工程时一起保留 project.json 和 .snapshots。交接画板工程时保留 project.json 和需要的 .history。工程内容和测试结果以本机文件为准。
 
+Studio 的自定义展示组件可先用 `component_import` 导入本机共享库，用 `component_list` 查找，再用 `component_use` 固定版本并加入当前页面。调用 `component_use` 时先从 `check` 取得 `expected`，默认 `dry_run=true` 预演影响范围，确认后设为 `false`。组件文件使用[声明式 JSON 契约](../example/course-notice.json)，实例属性可参考[示例](../example/course-notice-props.json)。导入不会执行组件文件中的脚本。需要业务交互时扩展受信运行时。[完整命令](guide.md#导入和复用-studio-组件)
+
 ## 创建并复用导航卡
 
 > 把首页和详情页原来的两个按钮升级为导航卡。首页显示「摄影与光线」，点击「查看课程」进入详情。详情页点击「返回知识库」回到首页。以后要改卡片底色，只改一处。

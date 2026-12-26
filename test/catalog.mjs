@@ -7,6 +7,7 @@ import {
   draftSchema,
 } from "../studio/catalog.mts";
 import { openProtoCollection } from "../studio/repository.mts";
+import fs from "node:fs";
 
 test("Studio exposes its six components and registered actions", () => {
   assert.equal(catalogEntries().length, 6);
@@ -14,6 +15,18 @@ test("Studio exposes its six components and registered actions", () => {
     validateProject(source).page.elements.create.on.submit.action,
     "library.create",
   );
+});
+
+test("Studio validates imported declarative components", () => {
+  const component = JSON.parse(fs.readFileSync("example/course-notice.json", "utf8"));
+  const project = structuredClone(source);
+  project.custom = [component];
+  project.page.elements.notice = { type: "CourseNotice", props: { title: "提醒", body: "正文" } };
+  project.page.elements.workspace.children.push("notice");
+  assert.equal(validateProject(project).page.elements.notice.type, "CourseNotice");
+  assert.equal(catalogEntries(project.custom).length, 7);
+  project.page.elements.notice.props.body = "";
+  assert.throws(() => validateProject(project));
 });
 test("Only the compact template can omit details", () => {
   const data = structuredClone(source);

@@ -1,10 +1,11 @@
 import asyncio
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from engine.studio import ROOT, Workspace, initialize, snapshot, read, dump
+from engine.studio import ROOT, Workspace, initialize, snapshot, read, dump, import_component, list_components
 
 
 @unittest.skipUnless((ROOT / 'node_modules/zod').exists(), "run npm ci for Studio")
@@ -60,8 +61,40 @@ class StudioTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'digest'):
             Workspace(self.path)
 
+    def test_shared_component_is_pinned_and_restorable(self):
+        with tempfile.TemporaryDirectory() as library, patch.dict(os.environ, PROTO_COMPONENT_LIBRARY=library):
+            item = import_component(ROOT / 'example/course-notice.json')
+            conflict = read(ROOT / 'example/course-notice.json')
+            conflict['description'] = '不同的内容'
+            conflict_file = Path(library) / 'conflict.json'
+            dump(conflict_file, conflict)
+            with self.assertRaisesRegex(ValueError, 'already exists'):
+                import_component(conflict_file)
+            self.assertEqual(len(list_components('课程')['matches']), 1)
+            props = read(ROOT / 'example/course-notice-props.json')
+            preview = self.ws.use_component('CourseNotice', '1.0.0', 'notice', props, self.rev)
+            self.assertEqual(preview['nodes'], ['notice', 'workspace'])
+            self.assertEqual(read(self.path)['revision'], self.rev)
+            with patch('engine.studio.evaluate', return_value={'passed': True}):
+                applied = self.ws.use_component('CourseNotice', '1.0.0', 'notice', props, self.rev, False)
+            current = Workspace(self.path)
+            self.assertEqual(current.rev, applied['after'])
+            self.assertEqual(current.resolve('notice')['contract']['type'], 'CourseNotice')
+            second = self.path.parent / 'other' / 'project.json'
+            other_rev = initialize(second)['revision']
+            other = Workspace(second)
+            self.assertNotEqual(other.rev, current.rev)
+            with patch('engine.studio.evaluate', return_value={'passed': True}):
+                other.use_component('CourseNotice', '1.0.0', 'notice', props, other_rev, False)
+            Path(item['file']).unlink()
+            self.assertEqual(Workspace(second).raw['custom'], current.raw['custom'])
+            with patch('engine.studio.evaluate', return_value={'passed': True}):
+                current.restore(self.rev, current.rev, False)
+            self.assertNotIn('notice', Workspace(self.path).nodes)
+
     def test_mcp(self):
-        asyncio.run(self.mcp_round_trip())
+        with tempfile.TemporaryDirectory() as library, patch.dict(os.environ, PROTO_COMPONENT_LIBRARY=library):
+            asyncio.run(self.mcp_round_trip())
 
     async def mcp_round_trip(self):
         from mcp import ClientSession, StdioServerParameters
@@ -76,6 +109,11 @@ class StudioTests(unittest.TestCase):
                     return result.structuredContent
                 self.assertEqual((await call('check'))['revision'],self.rev)
                 self.assertEqual(len((await call('catalog_search'))['matches']),6)
+                await call('component_import',file=str(ROOT/'example/course-notice.json'))
+                self.assertEqual(len((await call('component_list',query='课程'))['matches']),1)
+                addition = await call('component_use',kind='CourseNotice',version='1.0.0',node='notice',
+                                      props=read(ROOT/'example/course-notice-props.json'),expected=self.rev)
+                self.assertEqual(addition['nodes'],['notice','workspace'])
                 self.assertEqual((await call('resolve',node='title'))['references'],['workspace'])
                 report = await call('patch',operations=self.ops,expected=self.rev,allowed_pages=['kb'],
                                     allowed_nodes=['title'],allowed_fields=['props.button'])

@@ -12,11 +12,31 @@
 ## 组件和文件存在哪里
 
 - **画板 v1**　`project.json` 保存组件定义、实例、页面和流程。`patch --file` 读取本地 JSON 操作列表。通过 `add` 写入 `/components/组件名`，再用 `use` 和 `args` 引用。[创建导航卡的例子](agent.md#创建并复用导航卡)展示了完整流程。备份历史版本时带上同目录的 `.history/`。
-- **Studio v2**　`project.json` 记录当前和历史版本，`.snapshots/<版本>/` 保存页面、动作、主题、示例数据和组件锁等文件。组件定义见 [catalog.mts](../studio/catalog.mts)，渲染实现见 [workspace.tsx](../studio/workspace.tsx)。当前补丁只允许 `test` 和 `replace`，可改已有实例的开放属性、主题强调色、模拟延迟和名称长度限制。新增组件类型要扩展源码并注册，旧工程需要匹配其组件锁。
+- **Studio v2**　`project.json` 记录当前和历史版本，`.snapshots/<版本>/` 保存页面、动作、主题、示例数据、已固定的自定义组件和组件锁。组件定义见 [catalog.mts](../studio/catalog.mts)，渲染实现见 [workspace.tsx](../studio/workspace.tsx)。补丁允许对已注册字段执行 `test` 和 `replace`；`component-use` 可把本机组件库中的 JSON 展示组件加入页面。旧工程的快照仍可读取和恢复。
 - **交付文件**　Studio 的网页、状态图和报告位于工程旁的 `build/<版本>/review-…/`。画板使用 `export --out` 可另选输出目录。MCP 的 `publish` 只生成本地文件。
 - **示例数据**　知识库网页把收藏和新建记录存在浏览器的 `localStorage`，不可用时只在当前页面内存中保留。记录不会写回工程源文件。
 
-这两种工程都没有通用的组件上传接口或云端素材库。把 React、Vue 或设计稿文件放进工程目录，编辑器不会自动将它们注册为可用组件。
+Studio 的共享组件库默认位于用户主目录的 `.protoagent/components/`，可用 `PROTO_COMPONENT_LIBRARY` 环境变量改到另一处本地目录。工程会保存所用组件的完整定义，因此共享库文件后来被删除，也不影响已固定版本的工程。把 React、Vue 或设计稿文件放进工程目录，不会自动注册为可用组件。
+
+## 导入和复用 Studio 组件
+
+下面的示例把一个课程提醒放在知识库页面末尾。文件格式是 JSON 契约：`type`、语义版本、字段、外观和标题/正文字段映射。导入只校验并保存本地文件，实际加入工程时会固定定义、创建节点、运行原有浏览器场景。一个类型在同一工程只能固定一个版本。
+
+```powershell
+$p = 'work/library/project.json'
+python proto.py studio-init $p
+python proto.py component-import $p --file example/course-notice.json
+python proto.py component-list $p --query 课程
+$base = (python proto.py check $p | ConvertFrom-Json).revision
+$args = @('component-use',$p,'--kind','CourseNotice','--version','1.0.0','--node','notice','--file','example/course-notice-props.json','--expected',$base)
+python proto.py @args
+python proto.py @args --apply
+python proto.py inspect $p --node notice
+```
+
+预演返回影响节点。应用后，`component-use` 在三个宽度打开离线页面，检查新组件文字及原有搜索、收藏、创建和失败重试。另一个 Studio 工程可从同一本机库使用 `CourseNotice`。需要备份跨工程库时复制 `.protoagent/components/`；已用过的定义另存于每个工程的 `.snapshots/`。通过 `history` 和 `restore` 可回到加入组件前的版本。MCP 对应工具为 `component_import`、`component_list`、`component_use`。
+
+此格式只支持声明式展示区块和文字字段。需要按钮事件、远程数据或任意 React/Vue 逻辑时，需扩展受信运行时代码并注册动作。
 
 ## 试用 Studio
 
@@ -61,7 +81,7 @@ Studio 支持对实例属性、theme.accent、actions.delayMs 和 actions.nameLi
 
 ## 接入 MCP
 
-先初始化工程，再把 [示例配置](../mcp.example.json) 中的两个占位符换成本机绝对目录。`python proto.py mcp work/library/project.json` 按工程版本选择工具。Studio 提供 check、describe、catalog_search、resolve、patch、history、restore、run_scenarios、preview 和 publish。preview 支持 normal、empty、duplicate 三个状态和 1440、1280、768 三种宽度。publish 的 web 输出只写本机。
+先初始化工程，再把 [示例配置](../mcp.example.json) 中的两个占位符换成本机绝对目录。`python proto.py mcp work/library/project.json` 按工程版本选择工具。Studio 提供 check、describe、catalog_search、resolve、patch、component_import、component_list、component_use、history、restore、run_scenarios、preview 和 publish。preview 支持 normal、empty、duplicate 三个状态和 1440、1280、768 三种宽度。publish 的 web 输出只写本机。
 
 ## 测试和源码打包
 

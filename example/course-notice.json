@@ -1,0 +1,10 @@
+{
+  "type": "CourseNotice",
+  "version": "1.0.0",
+  "description": "课程提醒区块",
+  "fields": {
+    "title": { "label": "标题", "maxLength": 60 },
+    "body": { "label": "正文", "maxLength": 200 }
+  },
+  "view": { "kind": "banner", "title": "title", "body": "body" }
+}

@@ -18,7 +18,10 @@ FILES = {
     'project': 'manifest.json', 'page': 'pages/main.json',
     'requirements': 'requirements/task.json', 'fixtures': 'fixtures/seed.json',
     'actions': 'actions/policy.json', 'theme': 'theme/tokens.json', 'lock': 'catalog.lock',
+    'custom': 'components/custom.json',
 }
+OPTIONAL = {'custom'}
+PREVIOUS_CATALOG = '28eac4b49ed2bcb152ef9d632762c826ce0ca0817c7bbe2bcac6e1ec96531c3d'
 
 
 def checksum(file):
@@ -27,6 +30,53 @@ def checksum(file):
 
 def catalog_lock():
     return {name: checksum(ROOT / name) for name in ('package-lock.json', 'studio/catalog.mts')}
+
+
+def compatible_lock(raw):
+    old = dict(catalog_lock(), **{'studio/catalog.mts': PREVIOUS_CATALOG})
+    return raw['lock'] == catalog_lock() or (not raw.get('custom') and raw['lock'] == old)
+
+
+def component_library():
+    return Path(os.environ.get('PROTO_COMPONENT_LIBRARY', str(Path.home() / '.protoagent' / 'components'))).expanduser().resolve()
+
+
+def validate_component(data):
+    result = subprocess.run(['node', 'studio/compile.mjs', 'component'], cwd=ROOT,
+                            input=serialize(data), encoding='utf-8', capture_output=True, timeout=30)
+    if result.returncode:
+        raise ValueError(result.stderr[:1600])
+    return json.loads(result.stdout)
+
+
+def import_component(file):
+    component = validate_component(read(file))
+    library = component_library()
+    target = library / component['type'] / (component['version'] + '.json')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with exclusive(target):
+        if target.exists():
+            if read(target) != component:
+                raise ValueError('component version already exists with different content')
+        else:
+            dump(target, component)
+    return {'type': component['type'], 'version': component['version'], 'file': str(target)}
+
+
+def list_components(query=''):
+    library = component_library()
+    matches = []
+    for file in sorted(library.glob('*/*.json')):
+        try:
+            component = validate_component(read(file))
+            if file.parent.name != component['type'] or file.stem != component['version']:
+                continue
+            if query.casefold() in json.dumps(component, ensure_ascii=False).casefold():
+                matches.append({'type': component['type'], 'version': component['version'],
+                                'description': component['description']})
+        except (ValueError, OSError, json.JSONDecodeError):
+            continue
+    return {'matches': matches}
 
 
 def compiler(raw, folder=None):
@@ -49,14 +99,14 @@ def snapshot(path, rev):
 
 def load_snapshot(path, rev):
     folder = snapshot(path, rev)
-    raw = {k:read(folder / f) for k,f in FILES.items()}
+    raw = {k:read(folder / f) for k,f in FILES.items() if k not in OPTIONAL or (folder / f).exists()}
     if revision(raw) != rev:
         raise ValueError('snapshot digest mismatch')
     return raw
 
 
 def revision(raw):
-    return digest({k:raw[k] for k in FILES})
+    return digest({k:raw[k] for k in FILES if k in raw})
 
 
 def save_snapshot(path, raw):
@@ -67,7 +117,8 @@ def save_snapshot(path, raw):
         with tempfile.TemporaryDirectory(dir=folder.parent) as td:
             stage = Path(td) / 'candidate'
             for k,f in FILES.items():
-                dump(stage / f, raw[k])
+                if k in raw:
+                    dump(stage / f, raw[k])
             os.replace(stage, folder)
     load_snapshot(path, rev)
     return rev
@@ -95,6 +146,7 @@ def initialize(path, template='library'):
             elements['workspace']['children'].remove('detail')
             del elements['detail']
         data['lock'] = catalog_lock()
+        data['custom'] = []
         compiler(data)
         rev = save_snapshot(path, data)
         dump(path, dict(version=2, revision=rev, archived=[]))
@@ -109,7 +161,7 @@ class Workspace:
             raise ValueError('expected Studio project')
         self.rev = self.index['revision']
         self.raw = load_snapshot(path, self.rev)
-        if self.raw['lock'] != catalog_lock():
+        if not compatible_lock(self.raw):
             raise ValueError('catalog lock mismatch, restore the matching source and package lock')
         self.catalog = compiler(self.raw)
         self.nodes = self.raw['page']['elements']
@@ -144,6 +196,28 @@ class Workspace:
 
     def history(self):
         return dict(current=self.rev, archived=self.index['archived'])
+
+    def use_component(self, kind, version, node, props, expected, dry_run=True):
+        if not re.fullmatch('[A-Za-z][A-Za-z0-9_-]{0,47}', kind) or not re.fullmatch(r'\d+\.\d+\.\d+', version):
+            raise ValueError('invalid component identity')
+        if not re.fullmatch('[A-Za-z][A-Za-z0-9_-]{0,47}', node) or node in self.nodes:
+            raise ValueError('invalid or existing node id')
+        file = component_library() / kind / (version + '.json')
+        component = validate_component(read(file))
+        if component['type'] != kind or component['version'] != version:
+            raise ValueError('component library mismatch')
+        candidate = json.loads(json.dumps(self.raw))
+        pinned = candidate.setdefault('custom', [])
+        found = next((item for item in pinned if item['type'] == kind), None)
+        if found and found != component:
+            raise ValueError('component type already pinned to another version')
+        if not found:
+            pinned.append(component)
+        candidate['page']['elements'][node] = {'type': kind, 'props': props}
+        candidate['page']['elements'][candidate['page']['root']]['children'].append(node)
+        candidate['lock'] = catalog_lock()
+        return self._transition(candidate, expected, {node, candidate['page']['root']},
+                                {'component.' + kind}, dry_run)
 
     def patch(self, operations, expected, allowed_pages, allowed_nodes, allowed_fields, dry_run=True):
         if not isinstance(operations, list) or not 1 <= len(operations) <= 100:
@@ -189,7 +263,7 @@ class Workspace:
     def _transition(self, candidate, expected, nodes, fields, dry_run):
         if self.rev != expected or read(self.path) != self.index:
             raise ValueError('revision conflict')
-        if candidate['lock'] != self.raw['lock']:
+        if not compatible_lock(candidate):
             raise ValueError('catalog mismatch')
         compiler(candidate)
         rev = revision(candidate)

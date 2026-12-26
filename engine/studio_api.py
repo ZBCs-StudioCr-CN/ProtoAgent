@@ -1,6 +1,6 @@
 """Studio entry points, bound to one local workspace."""
 from pathlib import Path
-from .studio import Workspace, evaluate, initialize, read
+from .studio import Workspace, evaluate, initialize, read, import_component, list_components
 
 
 def run_cli(args, path):
@@ -8,7 +8,16 @@ def run_cli(args, path):
         return initialize(path, args.template)
     if args.cmd == 'mcp':
         return serve(path)
+    if args.cmd == 'component-import':
+        Workspace(path)
+        return import_component(args.file)
+    if args.cmd == 'component-list':
+        Workspace(path)
+        return list_components(args.query)
     current = Workspace(path)
+    if args.cmd == 'component-use':
+        return current.use_component(args.kind, args.version, args.node, read(args.file),
+                                     args.expected, not args.apply)
     if args.cmd == 'check':
         return current.summary()
     if args.cmd == 'inspect':
@@ -46,6 +55,24 @@ def serve(path):
     def catalog_search(query:str='') -> dict[str,object]:
         """Find registered components by name, purpose, field or action."""
         return Workspace(path).search(query)
+
+    @api.tool()
+    def component_import(file:str) -> dict[str,object]:
+        """Import a declarative JSON component into the local shared library."""
+        Workspace(path)
+        return import_component(Path(file))
+
+    @api.tool()
+    def component_list(query:str='') -> dict[str,object]:
+        """List reusable local component versions available across projects."""
+        Workspace(path)
+        return list_components(query)
+
+    @api.tool()
+    def component_use(kind:str, version:str, node:str, props:dict[str,str], expected:str,
+                      dry_run:bool=True) -> dict[str,object]:
+        """Pin a shared component and add a page node, then validate and preview it."""
+        return Workspace(path).use_component(kind, version, node, props, expected, dry_run)
 
     @api.tool()
     def resolve(node:str) -> dict[str,object]:

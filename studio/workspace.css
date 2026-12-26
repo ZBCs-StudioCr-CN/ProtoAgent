@@ -403,3 +403,13 @@ form fieldset {
 form fieldset legend {
   margin: 0 0 6px;
 }
+.proto-custom {
+  margin: 28px 0;
+  padding: 24px 28px;
+  border: 1px solid #dde4e2;
+  border-radius: 14px;
+  background: #fff;
+}
+.proto-custom h2 { margin: 0 0 8px; font-size: 22px; }
+.proto-custom p { margin: 0; line-height: 1.7; }
+.proto-custom-banner { background: #edf8f4; border-color: #cde8de; }

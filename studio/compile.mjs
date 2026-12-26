@@ -1,12 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
-import { validateProject, catalogEntries } from "./catalog.mts";
+import { validateProject, catalogEntries, customComponent, componentDefinitions } from "./catalog.mts";
 
 const [mode, folder] = process.argv.slice(2);
-const data = validateProject(JSON.parse(fs.readFileSync(0, "utf8")));
-if (mode === "check") {
-  console.log(JSON.stringify(catalogEntries()));
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
+const data = mode === "component" ? null : validateProject(input);
+if (mode === "component") {
+  const component = customComponent.parse(input);
+  componentDefinitions([component]);
+  console.log(JSON.stringify(component));
+} else if (mode === "check") {
+  console.log(JSON.stringify(catalogEntries(data.custom)));
 } else if (mode === "build") {
   const { outputFiles, metafile } = await build({
     entryPoints: ["studio/workspace.tsx"],

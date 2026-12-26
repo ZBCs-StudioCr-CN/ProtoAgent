@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import {
   draftSchema,
-  protoCatalog,
+  makeCatalog,
   scopes,
   type Draft,
   type Library,
@@ -405,9 +405,17 @@ function ProtoAgentStudio() {
     }),
     [],
   );
-  const { registry } = React.useMemo(
-    () =>
-      defineRegistry(protoCatalog, {
+  const { registry } = React.useMemo(() => {
+    const customViews = Object.fromEntries((source.custom ?? []).map((item) => [
+      item.type,
+      ({ props }: { props: Record<string, string> }) => (
+        <section className={`proto-custom proto-custom-${item.view.kind}`} data-component={item.type}>
+          <h2>{props[item.view.title]}</h2>
+          <p>{props[item.view.body]}</p>
+        </section>
+      ),
+    ]));
+    return defineRegistry(makeCatalog(source.custom), {
         components: {
           Workspace: ({ props, children }) => (
             <Shell {...props}>{children}</Shell>
@@ -435,11 +443,11 @@ function ProtoAgentStudio() {
             <Composer {...props} submit={() => emit("submit")} />
           ),
           LibraryDetail: ({ props }) => <Inspector {...props} />,
+          ...customViews,
         },
         actions: dispatch,
-      }),
-    [dispatch],
-  );
+      });
+  }, [dispatch]);
   return (
     <ConfigProvider
       button={{ autoInsertSpace: false }}

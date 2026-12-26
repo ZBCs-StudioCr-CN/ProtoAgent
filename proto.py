@@ -101,7 +101,7 @@ def serve(p):
 
 if __name__=='__main__':
     ag=argparse.ArgumentParser()
-    ag.add_argument('cmd',choices='init check inspect schema patch diff export verify mcp studio-init catalog scenarios history restore'.split())
+    ag.add_argument('cmd',choices='init check inspect schema patch diff export verify mcp studio-init catalog scenarios history restore component-import component-list component-use'.split())
     ag.add_argument('project',type=Path)
     ag.add_argument('--format',choices=['dev','pdf','png','svg','rp','rp1'],default='dev')
     ag.add_argument('--file',type=Path);ag.add_argument('--out',type=Path)
@@ -112,6 +112,7 @@ if __name__=='__main__':
     ag.add_argument('--nodes',nargs='+')
     ag.add_argument('--fields',nargs='+')
     ag.add_argument('--revision')
+    ag.add_argument('--kind');ag.add_argument('--version')
     a=ag.parse_args();p=a.project.resolve()
     try:
         if a.cmd=='studio-init' or (a.cmd!='init' and p.exists() and read(p).get('version')==2):
@@ -119,7 +120,7 @@ if __name__=='__main__':
             result=run_cli(a,p)
             if result is not None:print(json.dumps(result,ensure_ascii=False))
             sys.exit()
-        if a.cmd in ('catalog','scenarios','history','restore') or a.node or a.nodes or a.fields:
+        if a.cmd in ('catalog','scenarios','history','restore','component-import','component-list','component-use') or a.node or a.nodes or a.fields:
             raise ValueError('this command or scope needs a v2 project')
         if a.cmd=='mcp':serve(p);sys.exit()
         if a.cmd=='init':r=init(p)

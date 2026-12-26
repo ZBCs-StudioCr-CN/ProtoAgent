@@ -29,6 +29,13 @@ def viewports(browser, folder, raw, baseline=False):
         page.set_default_navigation_timeout(30000)
         page.goto((folder / 'index.html').as_uri())
         expect(page.locator('article')).to_have_count(len(raw['fixtures']))
+        for component in raw.get('custom', []):
+            instances = [n for n in elements.values() if n['type'] == component['type']]
+            rendered = page.locator('[data-component="' + component['type'] + '"]')
+            expect(rendered).to_have_count(len(instances))
+            for index, instance in enumerate(instances):
+                expect(rendered.nth(index).locator('h2')).to_have_text(instance['props'][component['view']['title']])
+                expect(rendered.nth(index).locator('p')).to_have_text(instance['props'][component['view']['body']])
         launch = page.locator('[data-launch]')
         expect(launch).to_have_text(heading['props']['button'])
         capture(page, folder, 'normal', width)

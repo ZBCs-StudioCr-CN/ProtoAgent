@@ -7,7 +7,7 @@
 ProtoAgent 在本机运行。你把需求发给支持 **MCP 或命令行** 的 AI 助手，它调用编辑器，把组件、页面和交互保存在同一份工程里。下次只想改一个按钮，可以先看会影响哪些页面和控件，再决定是否保存，改错了也能回滚。
 
 - **想让 AI 自己搭页面？** 用画板 v1。AI 可以把基础控件组合成新组件，在多个页面复用并设置跳转。[试做一张两页共用的导航卡](docs/agent.md#创建并复用导航卡)
-- **想试表单、收藏和失败重试？** [打开 Studio 知识库样例](https://zbcs-studiocr-cn.github.io/ProtoAgent/)。网页展示生成结果。要让 AI 修改原型，需在本地连接编辑器。当前 Studio 只支持修改已有模板开放的字段。
+- **想试表单、收藏和失败重试？** [打开 Studio 知识库样例](https://zbcs-studiocr-cn.github.io/ProtoAgent/)。网页展示生成结果。要让 AI 修改原型，需在本地连接编辑器。Studio 可以修改模板开放字段，也能导入本地 JSON 展示组件并加入页面。
 
 ## 为什么让 AI 编辑组件工程
 
@@ -22,7 +22,7 @@ ProtoAgent 在本机运行。你把需求发给支持 **MCP 或命令行** 的 A
 | 换一个会话继续 | 下一位 Agent 需要重新理解页面代码与约定 | 工程保留稳定 ID、组件契约、版本和恢复入口 |
 | 交给不同角色 | 通常以网页和源码为起点另行制作 | 画板工程可导出 PDF、SVG、React 和可选的 Axure RP 9 |
 
-这张表比较的是**一次性生成单份 HTML** 的常见工作流。认真组织组件、测试和版本的网页项目也能做到其中很多事。ProtoAgent 的价值是把这套编辑与验收步骤作为 Agent 可直接调用的工具。首屏一次性演示时，直接写 HTML 仍然方便。当前 Studio 的组件目录和动作需要先注册，画板与 Studio 也尚未自动互转。
+这张表比较的是**一次性生成单份 HTML** 的常见工作流。认真组织组件、测试和版本的网页项目也能做到其中很多事。ProtoAgent 的价值是把这套编辑与验收步骤作为 Agent 可直接调用的工具。首屏一次性演示时，直接写 HTML 仍然方便。Studio 的新业务动作需要实现并注册，画板与 Studio 也尚未自动互转。
 
 ## 和 AI 一起做原型
 
@@ -92,15 +92,15 @@ python proto.py check work/library/project.json
 | | Studio v2 · 组件交互 | 画板 v1 · 自定义组装 |
 | --- | --- | --- |
 | 适合 | 验证一次真实输入、失败和重试 | 自定义多页结构、复用控件、连接页面 |
-| AI 能改什么 | 已注册的实例属性、主题和部分动作规则 | 组件定义、实例参数、页面、节点、跳转和用例 |
+| AI 能改什么 | 已注册的实例属性、主题、部分动作规则，以及可导入的 JSON 展示组件 | 组件定义、实例参数、页面、节点、跳转和用例 |
 | 如何验证 | 节点与字段范围、Chromium 场景、指定改动的截图比对 | 影响页、布局边界、链接、可达性、命名流程 |
 | 交付 | 本地交互网页、九张状态图和验收报告 | PNG、可跳转 PDF、SVG、React 开发包、可选 Axure RP 9 |
 
-当前 **v2.0.0-alpha.1** 的 Studio 提供两个教师知识库模板。扩展新的业务行为需要先实现并注册组件。两种工程有各自的模型和输出能力，尚不支持自动互转。ProtoAgent 本身无需模型密钥，AI 能力由你选用的客户端提供。
+**v2.0.0-alpha.1** 的演示发布包提供两个教师知识库模板。当前源码还支持导入声明式展示组件。扩展新的业务行为需要实现并注册组件。两种工程有各自的模型和输出能力，尚不支持自动互转。ProtoAgent 本身无需模型密钥，AI 能力由你选用的客户端提供。
 
 ## 能上传自己的组件吗？工程存在哪里？
 
-画板支持通过 [JSON 补丁](example/nav-card.json)定义组合组件，定义随工程保存。Studio 的新组件需要在源码中实现并[注册](studio/catalog.mts)。目前没有组件文件上传接口、跨工程共享组件库或云端文件存储服务。
+画板支持通过 [JSON 补丁](example/nav-card.json)定义组合组件，定义随工程保存。Studio 可[导入 JSON 展示组件](example/course-notice.json)到本机共享库，再固定版本并放进工程页面。支持标题、正文等文字字段及 `panel`、`banner` 两种外观，导入不会执行文件中的代码。新业务交互仍需扩展并注册运行时。当前没有云端文件存储服务。[按步骤导入与复用](docs/guide.md#导入和复用-studio-组件)
 
 工程保存在你指定的本地目录。画板的组件和页面在 `project.json` 中，历史版本在 `.history/`。Studio 的 `project.json` 是版本索引，备份或迁移时要一起带上 `.snapshots/`，并保留匹配的源码和依赖版本。样例网页中的收藏和新建记录只在当前浏览器中保存。[查看存储与备份说明](docs/guide.md#组件和文件存在哪里)
 
@@ -116,6 +116,6 @@ python proto.py check work/library/project.json
 
 ## 测试与反馈
 
-- [验收记录](docs/verification.md) 覆盖 11 项 Python 测试、4 项 Node 测试、12 项浏览器验收、原生 RP 文件回读和历史大工程回归。
+- [验收记录](docs/verification.md) 保留 alpha.1 的 11 项 Python、4 项 Node 测试及交付回读；当前源码已通过 12 项 Python、5 项 Node 测试，并复测 12 项浏览器业务场景。
 - [Agent 操作指南](docs/agent.md) · [命令手册](docs/guide.md) · [发布记录](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases) · [提交问题或需求](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/issues/new/choose)
 - [反馈指南](CONTRIBUTING.md) · [鸣谢和授权说明](ACKNOWLEDGMENTS.md)。仓库目前未指定自有代码的开源许可证。

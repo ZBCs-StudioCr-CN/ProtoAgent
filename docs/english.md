@@ -2,7 +2,7 @@
 
 [中文](../README.md) · [Live demo](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [Offline demo](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-v2-demo.zip) · [Axure, PDF, SVG and React sample](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-handoff.zip)
 
-ProtoAgent gives your AI assistant the building blocks of a traditional prototyping tool. In a local v1 artboard project, an agent can [define a reusable card](../example/nav-card.json), place it on two screens and wire the buttons to different destinations. Studio v2 lets the agent edit exposed fields in two bundled knowledge-base templates. The live demo shows the resulting prototype. Editing requires a local MCP or CLI client. There is no component upload service or hosted file storage.
+ProtoAgent gives your AI assistant the building blocks of a traditional prototyping tool. In a local v1 artboard project, an agent can [define a reusable card](../example/nav-card.json), place it on two screens and wire the buttons to different destinations. Studio v2 lets the agent edit exposed fields in two bundled knowledge-base templates. Current source also imports declarative JSON display components into a local library shared across projects. The live demo shows the bundled prototype. Editing requires a local MCP or CLI client. There is no hosted file storage.
 
 Describe a product flow to an AI assistant. Through MCP or the CLI, the assistant can inspect a project, reuse components, wire up navigation, preview a change and roll it back. You review the working prototype. Ask it to change one button, keep the dialog title intact, then show which pixels changed. In the included experiment, no pixels changed outside the button area across three viewport widths. Restoring the original snapshot reproduced all three home screen images byte for byte.
 
@@ -18,7 +18,7 @@ Asking an AI to write one HTML page is a fast way to show an idea. ProtoAgent gi
 | Handoff | Relearn the page code and conventions | Read stable IDs, component contracts, revisions and restore history |
 | Delivery | Build other formats separately | Export a v1 artboard project to PDF, SVG, React and optional Axure RP 9 |
 
-This compares the workflow of generating a single HTML page. A well-engineered web project can also use components and tests. ProtoAgent packages these editing and review operations as tools an AI agent can call. Direct HTML remains useful for a quick one-page demonstration. Studio requires registered components and actions, and the two ProtoAgent project models do not yet convert automatically.
+This compares the workflow of generating a single HTML page. A well-engineered web project can also use components and tests. ProtoAgent packages these editing and review operations as tools an AI agent can call. Direct HTML remains useful for a quick one-page demonstration. Studio can import JSON display components, while new business actions still require runtime registration. The two ProtoAgent project models do not yet convert automatically.
 
 ![The teaching library demo](media/normal-1440.png)
 
@@ -47,6 +47,8 @@ python proto.py scenarios work/library/project.json
 ```
 
 Open the returned `file`. To connect a local agent, adapt [the stdio MCP configuration](../mcp.example.json). Studio currently supports two library templates. The separate v1 artboard engine supports custom page graphs and exports.
+
+To reuse a Studio display component, import a [JSON definition](../example/course-notice.json) with `component-import`, inspect it with `component-list`, then add it to a project with `component-use`. The latter pins the full definition in the project snapshot and verifies the rendered page. [Commands and format](guide.md#导入和复用-studio-组件). This format supports text fields and panel or banner views; custom behavior still requires a trusted runtime extension.
 
 ```sh
 python proto.py check example/handoff/project.json
