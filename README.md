@@ -2,12 +2,22 @@
 
 **ProtoAgent 让 AI 智能体用组件搭建交互原型。团队可以在同一份工程中反复修改、预览和回滚。**
 
-[潮汐放映室](#潮汐放映室) · [接入 AI 助手](docs/agent.md) · [使用手册](docs/guide.md) · [体验知识库样例](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [测试记录](docs/verification.md) · [下载示例](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/tag/v2.0.0-alpha.1) · [English](docs/english.md)
+[声场 · 双布局原型](#声场--双布局原型) · [潮汐放映室](#潮汐放映室) · [接入 AI 助手](docs/agent.md) · [使用手册](docs/guide.md) · [体验知识库样例](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [测试记录](docs/verification.md) · [下载示例](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/tag/v2.0.0-alpha.1) · [English](docs/english.md)
 
 团队提出需求，AI 从本地工程选择组件、调整实例，再让浏览器实际走完交互流程。交付时，体验者打开网页就能操作原型。下一轮改动从同一版的组件工程继续。[查看成品和可编辑工程的交付方式](docs/guide.md#直接交付成品)
 
 - **画板 v1** 支持自定义组件、多页导航和多格式交付。[跨页复用导航卡](docs/agent.md#创建并复用导航卡)展示了一个组件如何在不同页面使用不同的文案和目标。
 - **Studio v2** 提供可交互的知识库模板，支持本地 JSON 展示组件。浏览器可验证搜索、收藏、表单提交和失败重试。[体验知识库](https://zbcs-studiocr-cn.github.io/ProtoAgent/)
+
+## 声场 · 双布局原型
+
+[声场工程](example/listening/project.json)用 9 个可复用组件呈现两场田野听音会。从日程进入场次，选择座位，确认后查看模拟票根。17 个页面和 10 条命名流程共享内容与交互，竖屏由工程内的布局配置调整位置和尺寸。桌面和手机各完成 54 次离线浏览器点击。选座与票根仅用于体验，不连接实际预约服务。
+
+| 桌面日程 | 手机日程 |
+| --- | --- |
+| ![声场桌面原型展示两场听音会和声波封面](docs/media/listening-desktop.png) | ![声场手机原型将场次和封面改为竖向排列](docs/media/listening-mobile.png) |
+
+AI 可以使用 `deliver` 从该工程生成独立的体验网页和可编辑交付包，按需附带 Sketch、PDF、SVG 与 React 文件。交付前会点击既定流程并检查文字裁切。[查看交付命令](docs/guide.md#直接交付成品)
 
 ## 潮汐放映室
 

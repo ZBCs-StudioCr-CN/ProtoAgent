@@ -17,6 +17,7 @@ engine/review.py engine/session.py engine/materials.py studio/review.tsx studio/
 engine/delivery.py engine/journeys.py studio/present.tsx
 studio/blueprint.json studio/rename.json studio/catalog.mts studio/repository.mts
 example/course-notice.json example/course-notice-props.json example/nav-card.json
+example/listening/project.json docs/media/listening-desktop.png docs/media/listening-mobile.png
 example/tide/project.json docs/media/tide.png docs/media/tide-detail.png docs/media/tide-ticket.png docs/sketch.md
 studio/workspace.tsx studio/workspace.css studio/scenarios.py studio/compile.mjs studio/tsconfig.json
 test/test_engine.py test/test_studio.py test/catalog.mjs test/react.cjs tools/release.py
