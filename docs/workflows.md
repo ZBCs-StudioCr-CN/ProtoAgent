@@ -1,8 +1,8 @@
-# 应用案例 · 用组件编辑器接手已有设计
+# ProtoAgent · 设计交接与示例工程
 
 [回到首页](../README.md) · [命令手册](guide.md) · [下载三页样例](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-handoff.zip)
 
-这里聚焦已有设计的交接。要让 AI 从需求开始组装新页面，先看[组件编辑指南](agent.md)。
+[让 AI 从需求组装页面](agent.md) · [网页逆向还原](#网页逆向还原) · [Figma 到 Axure](#figma-到-axure) · [示例工程](#示例工程)
 
 ## 网页逆向还原
 
@@ -33,7 +33,7 @@
 
 | Figma 里的信息 | v1 建模方式 | 需要重新核对 |
 | --- | --- | --- |
-| Frame 与坐标 | 页面 ID、画布宽高、节点 x / y / w / h | 同一工程用统一画布。多断点可分工程交付 |
+| Frame 与坐标 | 页面 ID、画布宽高、节点 x / y / w / h | 主画板使用统一画布，可另定义一套竖屏几何属性 |
 | 图层、文本、颜色 | rect、text、icon 与 tokens | 替代字体、图标、圆角、遮挡和换行 |
 | 组件与实例 | components、use、args | 原生导出展开实例，不保留 Figma 组件关联 |
 | On Click、Overlay、Variant | to、独立页面状态、flows | 动效、变量、条件规则须逐项重新设计 |
@@ -53,7 +53,7 @@ python proto.py export $p --format rp --out work/rp9
 python proto.py verify $p --file work/rp9/prototype.rp
 ```
 
-仓库的实测覆盖 JSON 到 RP 9 编译和文件回读。尚未提供 .fig 直接读取、Sketch 或 Adobe XD 文件导入、RP 反向解析为可维护工程的接口。修改 RP 文件后，如需长期保留变更，请同步更新源工程。
+仓库的实测覆盖 JSON 到 RP 9 编译和文件回读。Sketch 支持[单画板导入](sketch.md#单画板导入)。原生 `.fig`、Adobe XD 文件导入以及 RP 反向解析仍未提供。修改 RP 文件后，如需长期保留变更，请同步更新源工程。
 
 ## 一次建模，多种交付
 
@@ -76,3 +76,26 @@ node test/react.cjs work/dev
 | 业务试用者 | Studio 的 index.html 和 THIRD-PARTY.txt | 本地输入、失败重试和重置。只支持已注册的模板和行为 |
 
 只分享明确选定的交付物。开发包的 manifest 可能包含 evidence，编译日志可能包含本机路径。交接前检查其内容，并保留图标和库的许可。
+
+## 示例工程
+
+以下工程用于复现具体的编辑和验收任务。在线演示展示的是生成结果，编辑操作由连接本地工程的智能体完成。
+
+| 要验证的能力 | 工程或操作 | 可观察的结果 |
+| --- | --- | --- |
+| 跨页复用和局部修改 | [导航卡组件](../example/nav-card.json) · [操作步骤](agent.md#创建并复用导航卡) | 修改共享定义与单个实例时，预演列出的页面不同 |
+| 增加页面和返回路径 | [新增收藏页](../example/add-favorites.json) · [复现流程](agent.md#复用一个组件新增一条流程) | 新入口和原详情流程都可以往返 |
+| 评审反馈回读 | [潮汐放映室](../example/tide/project.json) · [回读步骤](guide.md#离线评审与反馈回读) | 改动一个实例只影响放映表，改共享标题会涉及七页 |
+| 双布局与导航 | [声场](../example/listening/project.json) · [横屏](media/listening-desktop.png) · [竖屏](media/listening-mobile.png) | 复用同一组节点与跳转，两种布局分别完成十条模拟流程 |
+| 表单、收藏与失败重试 | [知识库在线演示](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [离线版](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/download/v2.0.0-alpha.1/ProtoAgent-v2-demo.zip) | 验证已注册的模板行为和本地数据变化 |
+
+<details>
+<summary>查看画板和 Studio 生成的界面</summary>
+
+| 放映表 | 影片详情 | 票根 |
+| --- | --- | --- |
+| ![放映表](media/tide.png) | ![影片详情](media/tide-detail.png) | ![模拟票根](media/tide-ticket.png) |
+
+![Studio 知识库示例中的搜索、收藏与创建入口](media/normal-1440.png)
+
+</details>

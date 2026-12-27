@@ -118,6 +118,24 @@ node test/react.cjs work/course/review
 
 ## 修改一个实例，保留其他行为
 
+将首页的「新建知识库」改为「创建知识库」，同时保留弹窗标题。首页按钮属于 `title` 节点，弹窗标题属于 `create` 节点。以下预演仅允许修改 `title` 的 `props.button` 字段，`expected` 取自 `check` 返回的版本号。
+
+```json
+{
+  "expected": "<revision>",
+  "allowed_pages": ["kb"],
+  "allowed_nodes": ["title"],
+  "allowed_fields": ["props.button"],
+  "operations": [
+    {"op": "test", "path": "/page/elements/title/props/button", "value": "新建知识库"},
+    {"op": "replace", "path": "/page/elements/title/props/button", "value": "创建知识库"}
+  ],
+  "dry_run": true
+}
+```
+
+该操作只改变 1 个节点，另外 5 个节点的摘要保持一致。三个宽度下，按钮容许区域外均为 **0 像素变化**。恢复旧版后，三张首页截图与原图逐字节相同。[查看实验记录](verification.md#一次只改一个字的实验)
+
 Studio 的 MCP 工具按下面的顺序使用。
 
 | 步骤 | 调用 | 读什么 |
@@ -125,10 +143,10 @@ Studio 的 MCP 工具按下面的顺序使用。
 | 读取版本 | `check()`、`describe(section="manifest")` | 当前版本、模板和节点摘要 |
 | 检索组件 | `catalog_search(query="Heading")` | 用途、可编辑属性、事件和适用模板 |
 | 确认目标 | `resolve(node="title")`、`resolve(node="create")` | 首页入口和弹窗分别属于哪个实例 |
-| 预演 | `patch`，使用[首页的参数](../README.md)，`dry_run=true` | 版本、页面、节点、字段以及未变节点摘要 |
+| 预演 | `patch`，使用上方参数，`dry_run=true` | 版本、页面、节点、字段以及未变节点摘要 |
 | 应用 | 同一组参数，`dry_run=false` | 浏览器验证、候选版本及实际差异 |
 | 验收 | `preview(page="kb", state="duplicate", width=1280)` | 重名时是否留在表单，原输入是否保留 |
-| 交付与恢复 | `publish(format="web")`、`history()`、`restore` | 本机文件、历史版本和恢复预演 |
+| 交付与恢复 | `deliver()`、`history()`、`restore` | 本机文件、历史版本和恢复预演 |
 
 使用 CLI 可以按[首页按钮修改教程](guide.md#只改首页入口)完成相同任务。发现版本冲突时重新读取工程并重做预演。不要扩大允许范围来绕过冲突。
 

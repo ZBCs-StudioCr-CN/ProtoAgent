@@ -95,7 +95,7 @@ Studio 支持对实例属性、theme.accent、actions.delayMs 和 actions.nameLi
 
 ## 接入 MCP
 
-先初始化工程，再把 [示例配置](../mcp.example.json) 中的两个占位符换成本机绝对目录。`python proto.py mcp work/library/project.json` 按工程版本选择工具。Studio 提供 check、describe、catalog_search、resolve、patch、component_import、component_list、component_use、history、restore、run_scenarios、preview 和 publish。preview 支持 normal、empty、duplicate 三个状态和 1440、1280、768 三种宽度。publish 的 web 输出只写本机。
+先初始化工程，再把 [示例配置](../mcp.example.json) 中的两个占位符换成本机绝对目录。`python proto.py mcp work/library/project.json` 按工程版本选择工具。Studio 提供 check、describe、catalog_search、resolve、patch、component_import、component_list、component_use、history、restore、run_scenarios、preview、deliver 和 publish。preview 支持 normal、empty、duplicate 三个状态和 1440、1280、768 三种宽度。publish 的 web 输出只写本机。
 
 ## 测试和源码打包
 
@@ -203,7 +203,7 @@ python proto.py verify work/project.json --file work/release/prototype.rp
 
 连续修改同一工程时，保持同一个服务会话可复用已校验的页面和预览图。画板每次读取都比对工程文件内容，外部修改会触发重建。预演与应用之间仍会检查版本和允许修改的页面。Studio 每次读取都核对快照，正式应用、运行场景和发布都会重新执行浏览器验证。
 
-参照 mcp.example.json 将绝对路径指向本机工程。一个服务进程只绑定一个项目，未写入用户全局配置。工具 create_project、describe、check、patch、history、restore、preview、publish 均通过 stdio 提供。publish 仅写本地。当路径不存在时先调用 create_project，存在时从 check 获取 revision，describe 读取 manifest、page、component、tokens、events、flows、schema 或 atom。
+参照 mcp.example.json 将绝对路径指向本机工程。一个服务进程只绑定一个项目，未写入用户全局配置。工具 create_project、describe、check、patch、history、restore、preview、deliver、publish 均通过 stdio 提供。publish 仅写本地。当路径不存在时先调用 create_project，存在时从 check 获取 revision，describe 读取 manifest、page、component、tokens、events、flows、schema 或 atom。
 
 ```json
 {
