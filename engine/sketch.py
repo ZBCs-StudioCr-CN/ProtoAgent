@@ -69,12 +69,8 @@ def rectangle(key, x, y, w, h, radius, fill, stroke):
     return obj
 
 
-def label_of(a):
-    return a.label or (a.options[0] if a.options else a.hint)
-
-
 def text_layer(key, a):
-    label = label_of(a)
+    label = a.text
     x = {'input':10,'check':22,'select':10}.get(a.kind,0) if a.align=='left' else 0
     obj = layer('text',key+'/text',label[:40],x,0,max(1,a.w-x),a.h)
     font = dict(name='MicrosoftYaHei-Bold' if a.bold else 'MicrosoftYaHei',size=a.size)
@@ -109,7 +105,7 @@ def widget(key, name, a, images):
         obj.update(image=dict(_class='MSJSONFileReference',_ref_class='MSImageData',_ref=ref),
                    clippingMask='{{0, 0}, {1, 1}}',fillReplacesImage=False,intendedDPI=72)
         children.append(obj)
-    if a.kind not in ('icon','rect') and label_of(a):
+    if a.kind not in ('icon','rect') and a.text:
         children.append(text_layer(key,a))
     if a.to:
         group['flow'] = dict(_class='MSImmutableFlowConnection',animationType=0,
@@ -341,14 +337,19 @@ def import_board(file, board_id):
                 font = attrs['MSAttributedStringFontAttribute']['attributes']
                 align = attrs.get('paragraphStyle',{}).get('alignment',0)
                 atom.update(kind='text',label=' '.join(data['string'].splitlines()),
-                            bold='bold' in font['name'].lower(),size=max(1,round(font['size'])),
+                            bold='bold' in font['name'].lower(),size=max(8,min(100,round(font['size']))),
                             align={1:'right',2:'center'}.get(align,'left'))
+                if atom['size']!=round(font['size']):
+                    note('font size limited to 8..100')
                 if 'MSAttributedStringColorAttribute' in attrs:
                     atom['color'] = token(attrs['MSAttributedStringColorAttribute'])
             else:
                 atom.update(kind='rect',radius=min(w,h)//2 if kind=='oval' else round(obj.get('fixedRadius',0)))
-                for key,field in [('fills','fill'),('borders','stroke')]:
-                    paints = [p for p in style.get(key,[]) if p['isEnabled']]
+                if not 0<=atom['radius']<=200:
+                    atom['radius']=max(0,min(200,atom['radius']))
+                    note('radius limited to 0..200')
+                for paints_key,field in [('fills','fill'),('borders','stroke')]:
+                    paints = [p for p in style.get(paints_key,[]) if p['isEnabled']]
                     if not paints:
                         continue
                     paint = paints[-1]
@@ -387,21 +388,21 @@ def text_patch(g, file):
     seen, changes = {}, []
     for pid,nodes in g.layers.items():
         for name,a in nodes.items():
-            if a.kind in ('rect','icon') or not label_of(a):
+            if a.kind in ('rect','icon') or not a.text:
                 continue
             key = uid(pid+'/'+name+'/text')
             if key not in actual:
                 raise ValueError('missing text: '+pid+'/'+name)
             value = actual.pop(key)
             pointer = label_pointer(g,pid,name)
-            if not pointer and value!=label_of(a):
+            if not pointer and value!=a.text:
                 raise ValueError('unresolved label: '+name)
-            if not pointer or (not a.label and value == label_of(a)):
+            if not pointer or (not a.label and value == a.text):
                 continue
             if pointer in seen and seen[pointer]!=value:
                 raise ValueError('conflicting edits to shared text: '+pointer)
             seen[pointer] = value
-            if value==label_of(a):
+            if value==a.text:
                 continue
             if not a.label or not value.strip() or value.startswith(('$','~')) or len(value.splitlines())!=1 or '\n' in value or '\r' in value:
                 raise ValueError('unsupported label: '+name)

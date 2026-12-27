@@ -2,15 +2,12 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, model_validator
-from jsonpointer import resolve_pointer
 
 from .model import Key, Strict, atomic, label_pointer
-from .session import ROOT
 
 
 class Location(Strict):
@@ -46,11 +43,7 @@ class Feedback(Strict):
 def editable(g, page, name, atom):
     if atom.kind not in ('text','button','check') or not atom.label:
         return None
-    path = label_pointer(g,page,name)
-    # A token reference is not a literal label and cannot be replaced as one.
-    if path and resolve_pointer(g.raw,path,None)==atom.label:
-        return path
-    return None
+    return label_pointer(g,page,name)
 
 
 def proposal(g, feedback, *, session=None):
@@ -119,11 +112,7 @@ def review_data(g):
 
 
 def build_review(g, target: Path):
-    data = review_data(g)
-    built = subprocess.run(['node','studio/review.mjs'], cwd=ROOT, capture_output=True,
-                           input=json.dumps(data,ensure_ascii=False,separators=(',',':')),
-                           encoding='utf-8',timeout=120)
-    if built.returncode:
-        raise ValueError(built.stderr[:1500])
-    atomic(target,built.stdout)
+    from .studio import _run_compiler
+    data = json.dumps(review_data(g),ensure_ascii=False,separators=(',',':'))
+    atomic(target,_run_compiler('review',data))
     return target

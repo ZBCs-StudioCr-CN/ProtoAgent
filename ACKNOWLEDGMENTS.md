@@ -11,7 +11,7 @@
 | 用途 | 项目 |
 | --- | --- |
 | 命令与工程校验 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)、[Pydantic](https://pypi.org/project/pydantic/)、[jsonpatch](https://pypi.org/project/jsonpatch/) |
-| 画板与预览 | [ReportLab](https://pypi.org/project/reportlab/)、[Pillow](https://pypi.org/project/pillow/)、[pypdf](https://pypi.org/project/pypdf/)、[Poppler](https://poppler.freedesktop.org/) 的 pdftoppm |
+| 画板与预览 | [ReportLab](https://pypi.org/project/reportlab/)、[Pillow](https://pypi.org/project/pillow/)、[Poppler](https://poppler.freedesktop.org/) 的 pdftoppm |
 | 组件目录与运行时 | [json-render](https://github.com/vercel-labs/json-render)（Apache-2.0）、[React](https://github.com/facebook/react)、[Ant Design](https://github.com/ant-design/ant-design)、[Zod](https://github.com/colinhacks/zod)（后三者为 MIT） |
 | 图标 | [Lucide](https://lucide.dev/license)（ISC 和部分 MIT）、[resvg-js](https://github.com/thx/resvg-js)（MPL-2.0，构建时使用） |
 | 构建与测试 | [TypeScript](https://github.com/microsoft/TypeScript)、[esbuild](https://github.com/evanw/esbuild)、[jsdom](https://github.com/jsdom/jsdom)、[Playwright](https://playwright.dev/python/) |

@@ -10,14 +10,25 @@ type Project = Omit<Screens,"pages"> & {
 };
 type Change = {page:string;node:string;before:string;after:string};
 type Note = {page:string;node?:string;body:string};
-const {source,assets}:{source:Project; assets:Record<string,string>} =
-  JSON.parse(document.getElementById("project")!.textContent!);
+async function loadProject():Promise<{source:Project;assets:Record<string,string>}> {
+  const data=document.getElementById("project")!;
+  const bytes=Uint8Array.from(atob(data.textContent!),c=>c.charCodeAt(0));
+  data.remove();
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).json();
+}
+const {source,assets}=await loadProject().catch(error=>{
+  document.getElementById("root")!.textContent="无法读取评审文件。请使用新版浏览器打开完整的 HTML 文件。";
+  throw error;
+});
 document.title = source.name+" · ProtoAgent 评审";
-const users = new Map<number,Set<string>>();
+const users = new Map<number,{pages:Set<string>;count:number}>();
 for (const p of source.order) for (const a of source.pages[p]) {
   if (a.field===undefined) continue;
-  if (!users.has(a.field)) users.set(a.field,new Set());
-  users.get(a.field)!.add(p);
+  const usage=users.get(a.field) ?? {pages:new Set<string>(),count:0};
+  usage.pages.add(p);
+  usage.count++;
+  users.set(a.field,usage);
 }
 
 function Stage({children,zoom}:{children:React.ReactNode;zoom:boolean}) {
@@ -54,7 +65,8 @@ function Review(){
   const index=source.order.indexOf(page);
   const count=edits.size+notes.length;
   const field=selected?.field;
-  const refs=field===undefined ? [] : Array.from(users.get(field)!);
+  const usage=field===undefined ? undefined : users.get(field);
+  const refs=Array.from(usage?.pages ?? []);
   const invalid=!draft.trim() || /^[=$~]/.test(draft) || /[\r\n\u2028\u2029]/.test(draft);
   const active=useMemo(()=>{
     if (!edits.size || original) return source;
@@ -132,7 +144,9 @@ function Review(){
           <p className="before">{selected.label}</p>
           <input aria-label="修改后的文字" autoFocus maxLength={800} value={draft} onChange={e=>setDraft(e.target.value)}/>
           {invalid && <p role="alert">请填写单行文字，开头不能使用 $、~ 或 =。</p>}
-          <p className="scope">{refs.length>1 ? "共享文字 · 影响 "+refs.length+" 页" : "仅影响当前页面"}</p>
+          <p className="scope">{usage && usage.count>1
+            ? "共享文字 · 影响 "+refs.length+" 页，共 "+usage.count+" 处"
+            : "仅修改这一处"}</p>
           {refs.length>1 && <details><summary>查看受影响页面</summary>{refs.map(k=><p key={k}>{source.titles[k]}</p>)}</details>}
           <div className="actions"><button onClick={()=>select(undefined)}>取消</button>
           <button className="primary" disabled={invalid || (!edits.has(field!) && (edits.size>=250 || draft===selected.label))} onClick={save}>{edits.has(field!) && draft===selected.label?"撤销修改":"加入反馈"}</button></div>

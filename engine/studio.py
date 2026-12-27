@@ -1,6 +1,5 @@
 """Versioned multi-file workspaces for the bundled ProtoAgent Studio catalog."""
 from pathlib import Path
-from contextlib import contextmanager
 from functools import lru_cache
 import hashlib
 import json
@@ -11,9 +10,8 @@ import tempfile
 import uuid
 
 import jsonpatch
-from .model import read, dump, serialize, digest
+from .model import ROOT, read, dump, serialize, digest, exclusive
 
-ROOT = Path(__file__).resolve().parents[1]
 STUDIO = ROOT / 'studio'
 FILES = {
     'project': 'manifest.json', 'page': 'pages/main.json',
@@ -152,16 +150,6 @@ def save_snapshot(path, raw):
     return rev
 
 
-@contextmanager
-def exclusive(path):
-    lock = path.with_suffix('.lock')
-    lock.touch(exist_ok=False)
-    try:
-        yield
-    finally:
-        lock.unlink(missing_ok=True)
-
-
 def initialize(path, template='library'):
     path.parent.mkdir(parents=True, exist_ok=True)
     with exclusive(path):
@@ -285,7 +273,8 @@ class Workspace:
         if revision not in self.index['archived']:
             raise ValueError('revision is not archived')
         candidate = load_snapshot(self.path, revision)
-        changed = {k for k,v in self.nodes.items() if candidate['page']['elements'].get(k)!=v}
+        restored = candidate['page']['elements']
+        changed = {k for k in self.nodes.keys() | restored.keys() if restored.get(k)!=self.nodes.get(k)}
         if self.raw['theme'] != candidate['theme'] or self.raw['actions'] != candidate['actions']:
             changed.update(self.nodes)
         return self._transition(candidate, expected, changed, {'restore'}, dry_run)

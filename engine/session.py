@@ -5,10 +5,8 @@ from collections import OrderedDict
 from pathlib import Path
 from threading import RLock
 
-from .model import Graph
-
-ROOT = Path(__file__).resolve().parents[1]
-ICONS = ROOT / 'icons'
+from .model import Graph, ICONS, check_icon
+from .materials import prepare_icons
 
 
 class ArtboardSession:
@@ -24,8 +22,7 @@ class ArtboardSession:
     def _check_icons(graph):
         # Includes icons pruned behind overlays during expansion.
         for name in graph.icon_names:
-            if not (ICONS / (name+'.png')).is_file():
-                raise ValueError('unknown icon '+name)
+            check_icon(name)
 
     def __call__(self):
         with self._lock:
@@ -60,13 +57,10 @@ class ArtboardSession:
     def preview(self, page, renderer):
         with self._lock:
             g = self()
-            if page not in g.layers:
-                raise ValueError('unknown page')
             # Reuse unaffected pages across revisions. A renderer restart clears
             # this small in-memory cache; no images are trusted from project files.
-            names = {a.icon for a in g.layers[page].values() if a.kind=='icon'}
-            if any(a.kind=='select' for a in g.layers[page].values()):
-                names.add('chevron-down')
+            names = g.assets('png',page)
+            prepare_icons(names)
             assets = [ICONS / (name+'.png') for name in sorted(names)]
             fonts = Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts'
             assets.extend(Path(os.environ.get('PROTO_FONT_'+weight,fonts/file))

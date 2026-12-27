@@ -4,13 +4,18 @@ from typing import Literal,Annotated
 import hashlib,json,os,re,tempfile
 from pathlib import Path
 from copy import deepcopy
+from contextlib import contextmanager
 from pydantic import BaseModel,ConfigDict,Field,StringConstraints,model_validator
 import jsonpatch
+from jsonpointer import resolve_pointer
 
-ICONS = Path(__file__).resolve().parents[1] / 'icons'
-LOCAL_EDIT = re.compile(r'/(pages|components)/([a-zA-Z][a-zA-Z0-9_]{0,59})(?:/|$)')
+ROOT = Path(__file__).resolve().parents[1]
+ICONS = ROOT / 'icons'
+LUCIDE = ROOT / 'node_modules' / 'lucide-static'
+IDENT = r'[a-zA-Z][a-zA-Z0-9_]{0,59}'
+LOCAL_EDIT = re.compile(r'/(pages|components)/('+IDENT+r')(?:/|$)')
 
-Key=Annotated[str,StringConstraints(pattern=r'^[a-zA-Z][a-zA-Z0-9_]{0,59}$')]
+Key=Annotated[str,StringConstraints(pattern='^'+IDENT+'$')]
 Color=Annotated[str,StringConstraints(pattern=r'^#[a-fA-F0-9]{6}$')]
 class Strict(BaseModel):
     model_config=ConfigDict(extra='forbid',strict=True)
@@ -37,6 +42,10 @@ class Atom(Strict):
     hint:str=''
     bind:Key|None=None
     event:Key|None=None
+    @property
+    def text(self):
+        return self.label or (self.options[0] if self.options else self.hint)
+
     @model_validator(mode='after')
     def semantic(self):
         if self.kind=='select' and not self.options: raise ValueError('empty options')
@@ -75,6 +84,25 @@ def atomic(path,data):
         f.write(data.encode() if isinstance(data,str) else data);f.flush();os.fsync(f.fileno())
     os.replace(f.name,path)
 def dump(p,o):atomic(p,serialize(o))
+
+@contextmanager
+def exclusive(path):
+    lock = path.with_suffix('.lock')
+    lock.touch(exist_ok=False)
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+def check_icon(name):
+    if not (ICONS/(name+'.png')).is_file() and not (LUCIDE/'icons'/(name+'.svg')).is_file():
+        raise ValueError('unknown icon '+name+' (check the icon catalog or run npm ci)')
+
+def window(rows, limit, offset):
+    if not 1<=limit<=50 or offset<0:
+        raise ValueError('expected limit 1..50 and nonnegative offset')
+    end = offset+limit
+    return dict(total=len(rows),matches=rows[offset:end],next=end if end<len(rows) else None)
 
 class Graph:
     """A validated snapshot. Treat source data and expanded pages as read-only."""
@@ -145,8 +173,7 @@ class Graph:
 
     def _check_icon(self,name):
         if name not in self.icon_names:
-            if not (ICONS/(name+'.png')).is_file():
-                raise ValueError('unknown icon '+name)
+            check_icon(name)
             self.icon_names.add(name)
 
     def fingerprint(self,key):
@@ -155,10 +182,6 @@ class Graph:
             self._fingerprints[key]=digest([m.width,m.height,m.pages[key].title,[
                 (k,v.model_dump(),m.events.get(v.event)) for k,v in self.layers[key].items()]])
         return self._fingerprints[key]
-
-    @property
-    def hashes(self):
-        return {key:self.fingerprint(key) for key in self.layers}
 
     def expand(self,key,nodes,props,x,y,path,stack):
         m=self.model
@@ -200,6 +223,40 @@ class Graph:
             except Exception as ex:raise ValueError(f'{key}/{name}: {ex}') from ex
     def summary(self):
         return dict(revision=self.rev,pages=len(self.layers),components=len(self.users),widgets=self._widgets,links=self._links,flows=len(self.model.flows))
+
+    def resolve(self, page, node):
+        atom=self.layers.get(page,{}).get(node)
+        if atom is None:
+            raise ValueError('unknown page or visible node')
+        return dict(revision=self.rev,page=page,node=node,
+                    atom=atom.model_dump(exclude_defaults=True),
+                    labelPath=label_pointer(self,page,node) if atom.label else None,
+                    flows=[key for key,path in self.model.flows.items() if page in path])
+
+    def find(self, query, page='', limit=12, offset=0):
+        if page and page not in self.layers:
+            raise ValueError('unknown page')
+        term=query.strip().casefold()
+        if not term:
+            raise ValueError('provide a node id or text')
+        rows=[dict(page=p,node=n,text=a.text[:80]) for p in ([page] if page else self.order)
+              for n,a in self.layers[p].items() if term in n.casefold() or term in a.text.casefold()]
+        return dict(revision=self.rev,**window(rows,limit,offset))
+
+    def assets(self, fmt, page=None):
+        pages=[page] if page and fmt in ('png','svg') else self.order
+        names=set()
+        for p in pages:
+            if p not in self.layers:
+                raise ValueError('unknown page')
+            for a in self.layers[p].values():
+                if a.kind=='icon':
+                    names.add(a.icon)
+                elif a.kind=='select' and fmt in ('png','pdf','svg','sketch'):
+                    names.add('chevron-down')
+                elif a.kind=='check' and a.checked and fmt=='sketch':
+                    names.add('check')
+        return names
     def manifest(self):
         return dict(**self.summary(),start=self.model.start,componentUsers={k:sorted(v) for k,v in self.users.items()},screens={k:dict(title=p.title,group=p.group,evidence=p.evidence,fingerprint=self.fingerprint(k),destinations=sorted(self.edges[k])) for k,p in self.model.pages.items()})
     def diff(self,b):
@@ -251,7 +308,10 @@ def label_pointer(g, pid, name):
         raw = nodes[ident]
         if 'use' not in raw:
             value = raw.get('label','')
-            return args.get(value[1:]) if value.startswith('$') else path+'/label'
+            pointer = args.get(value[1:]) if value.startswith('$') else path+'/label'
+            if pointer and resolve_pointer(g.raw,pointer,None)==g.layers[pid][name].label:
+                return pointer
+            return None
         if raw['use'] not in g.raw['components']:
             # A dynamically selected component has no static source binding.
             return None
@@ -262,24 +322,20 @@ def label_pointer(g, pid, name):
 
 
 def update(path,ops,expected,allow=None,dry=False,*,session=None):
-    path=Path(path);lock=path.with_suffix('.lock')
+    path=Path(path)
     if session is not None and session.path != path:
         raise ValueError('session belongs to another project')
-    with lock.open('x') as f:
-        try:
-            g=session() if session else Graph(read(path))
-            if g.rev!=expected:raise ValueError('revision conflict')
-            after=session.candidate(g,ops) if session else g.patched(ops)
-            diff=g.diff(after)
-            if allow is not None and not set(diff['affected'])<=set(allow):raise ValueError(f'unexpected change {diff}')
-            if allow is not None and (diff['startChanged'] or (diff['orderChanged'] and g.layers.keys()==after.layers.keys())):raise ValueError('global navigation change outside scoped patch')
-            if not dry and g.rev!=after.rev:
-                history=path.parent/'.history'
-                dump(history/(g.rev+'.json'),g.raw)
-                source=serialize(after.raw).encode('utf-8')
-                atomic(path,source)
-                if session:
-                    session.adopt(source,after)
-            return diff
-        finally:
-            f.close();lock.unlink(missing_ok=True)
+    with exclusive(path):
+        g=session() if session else Graph(read(path))
+        if g.rev!=expected:raise ValueError('revision conflict')
+        after=session.candidate(g,ops) if session else g.patched(ops)
+        diff=g.diff(after)
+        if allow is not None and not set(diff['affected'])<=set(allow):raise ValueError(f'unexpected change {diff}')
+        if allow is not None and (diff['startChanged'] or (diff['orderChanged'] and g.layers.keys()==after.layers.keys())):raise ValueError('global navigation change outside scoped patch')
+        if not dry and g.rev!=after.rev:
+            dump(path.parent/'.history'/(g.rev+'.json'),g.raw)
+            source=serialize(after.raw).encode('utf-8')
+            atomic(path,source)
+            if session:
+                session.adopt(source,after)
+        return diff

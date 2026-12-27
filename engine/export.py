@@ -1,5 +1,6 @@
 from .verify import widget_id, native_compiler
-from .model import atomic
+from .model import ICONS, atomic
+from .materials import prepare_icons
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -11,10 +12,12 @@ from functools import lru_cache
 from io import BytesIO
 import json,subprocess,os
 
-ROOT=Path(__file__).resolve().parents[1]
 @lru_cache(maxsize=256)
 def glyph(name,color):
-    base=Image.open(ROOT/'icons'/(name+'.png')).convert('RGBA')
+    file=ICONS/(name+'.png')
+    if not file.is_file():
+        prepare_icons([name])
+    base=Image.open(file).convert('RGBA')
     im=Image.new('RGBA',base.size,ImageColor.getrgb(color));im.putalpha(base.getchannel('A'))
     b=BytesIO();im.save(b,format='PNG')
     return b.getvalue()
@@ -26,7 +29,7 @@ def fonts():
 
 def fit(a):
     if a.kind in ('icon','rect'):return '',a.size
-    label=a.label or (a.options[0] if a.options else a.hint)
+    label=a.text
     fonts()
     measure=pdfmetrics.getFont('bold' if a.bold else 'regular').stringWidth
     limit=a.w-({'input':18,'select':36,'check':24,'button':8}.get(a.kind,0))
@@ -165,7 +168,7 @@ def rp1(g,directory):
             if typ=='image':
                 fn=a.icon+'-'+a.color[1:]+'.png'
                 if fn not in emitted:
-                    if not (assets/fn).exists():atomic(assets/fn,glyph(a.icon,a.color))
+                    atomic(assets/fn,glyph(a.icon,a.color))
                     emitted.add(fn)
                 values+=['src='+q('assets/'+fn)]
             else:

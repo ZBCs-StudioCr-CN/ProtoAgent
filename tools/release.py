@@ -13,7 +13,7 @@ SOURCE = """
 package.json package-lock.json mcp.example.json requirements.txt requirements-studio.txt
 engine/__init__.py engine/export.py engine/model.py engine/verify.py engine/vector.py engine/sketch.py
 engine/Prototype.tsx engine/studio.py engine/studio_api.py example/project.json
-engine/review.py engine/session.py studio/review.mjs studio/review.tsx studio/review.css
+engine/review.py engine/session.py engine/materials.py studio/review.tsx studio/review.css
 studio/blueprint.json studio/rename.json studio/catalog.mts studio/repository.mts
 example/course-notice.json example/course-notice-props.json example/nav-card.json
 example/tide/project.json docs/media/tide.png docs/media/tide-detail.png docs/media/tide-ticket.png docs/sketch.md

@@ -14,7 +14,7 @@ import {
   LibraryBig,
   Aperture,
   Box,
-  Map,
+  Map as MapIcon,
   Type,
   AudioLines,
   NotebookPen,
@@ -47,7 +47,13 @@ const limit = source.actions.nameLimit;
 const validator = draftSchema(limit);
 const hasDetail = source.project.template === "library";
 const categories = ["全部", ...scopes, "我的收藏"];
-const artwork = [Box, Aperture, Map, Type, AudioLines, NotebookPen];
+const artwork = [Box, Aperture, MapIcon, Type, AudioLines, NotebookPen];
+const positions = new Map(source.fixtures.map((row,i) => [row.id,i]));
+const unit = (row:Library) => row.kind === "文档" ? "个文档" : "条问答";
+const choices = [
+  {field:"kind", label:"知识库类型", options:["文档","问答"]},
+  {field:"scope", label:"所属分区", options:scopes},
+] as const;
 function useProtoWorkspace() {
   const [rows, replaceRows] = useState(repo.list);
   const [filter, select] = useState(categories[0]);
@@ -63,17 +69,22 @@ function useProtoWorkspace() {
     select(categories[0]);
     search("");
   };
-  const matches = (row: Library, tab: string) =>
-    tab === categories[0] ||
-    row.scope === tab ||
-    (tab === "我的收藏" && row.starred);
-  const results = rows.filter(
-    (row) =>
-      matches(row, filter) &&
-      [row.name, row.description].some((s) =>
-        s.toLowerCase().includes(query.trim().toLowerCase()),
-      ),
-  );
+  const counts = React.useMemo(() => {
+    const totals = new Map<string,number>([["全部",rows.length]]);
+    const add = (key:string) => totals.set(key,(totals.get(key) ?? 0)+1);
+    for (const row of rows) {
+      add(row.scope);
+      if (row.starred) add("我的收藏");
+    }
+    return totals;
+  },[rows]);
+  const results = React.useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return rows.filter(row => {
+      if (filter === "我的收藏" ? !row.starred : filter !== "全部" && row.scope !== filter) return false;
+      return !term || row.name.toLowerCase().includes(term) || row.description.toLowerCase().includes(term);
+    });
+  },[rows,filter,query]);
   const handlers = {
     "studio.openCreate": async () => {
       edit({
@@ -85,18 +96,17 @@ function useProtoWorkspace() {
     },
     "library.create": async () => {
       if (!open || submitting.current) return;
-      const { name, description, kind, scope } = draft;
-      const fields = validator.safeParse({ name, description, kind, scope });
+      const fields = validator.safeParse(draft);
       if (!fields.success) {
-        warn(!name.trim() ? "请输入知识库名称" : "请检查名称或描述长度");
+        warn(!draft.name.trim() ? "请输入知识库名称" : "请检查名称或描述长度");
         return;
       }
       submitting.current = true;
       pending(true);
       warn("");
       try {
-        const saved = await repo.create(fields.data);
-        replaceRows((old) => [saved, ...old]);
+        await repo.create(fields.data);
+        replaceRows(repo.list());
         reset();
         show(false);
       } catch (e) {
@@ -108,26 +118,9 @@ function useProtoWorkspace() {
     },
   };
   return {
-    rows,
-    filter,
-    select,
-    query,
-    search,
-    list,
-    setList,
-    detail,
-    inspect,
-    open,
-    show,
-    draft,
-    edit,
-    error,
-    busy,
-    reset,
-    count: (tab: string) => rows.filter((r) => matches(r, tab)).length,
+    rows, filter, select, query, search, list, setList, detail, inspect,
+    open, show, draft, edit, error, busy, reset, results, handlers, counts,
     star: (id: string) => replaceRows(repo.favorite(id)),
-    results,
-    handlers,
     startOver: () => {
       replaceRows(repo.reset());
       reset();
@@ -195,7 +188,7 @@ function Filters({ placeholder }: { placeholder: string }) {
           >
             {tab === "我的收藏" && <Star size={15} />}
             {tab}
-            <small>{s.count(tab)}</small>
+            <small>{s.counts.get(tab) ?? 0}</small>
           </button>
         ))}
       </nav>
@@ -225,7 +218,7 @@ function Filters({ placeholder }: { placeholder: string }) {
   );
 }
 function Emblem({ row }: { row: Library }) {
-  const position = source.fixtures.findIndex((r) => r.id === row.id);
+  const position = positions.get(row.id) ?? -1;
   const Icon = artwork[position] ?? LibraryBig;
   return (
     <span className="emblem" data-tone={position % 6}>
@@ -275,7 +268,7 @@ function Results({ columns, empty }: { columns: number; empty: string }) {
             ) : (
               <MessagesSquare size={15} />
             )}
-            {row.count} {row.kind === "文档" ? "个文档" : "条问答"}
+            {row.count} {unit(row)}
             {hasDetail && <ArrowUpRight size={17} />}
           </footer>
         </article>
@@ -332,24 +325,13 @@ function Composer({ title, submit }: { title: string; submit: () => void }) {
           disabled={busy}
           onChange={(e) => edit({ ...draft, name: e.target.value })}
         />
-        <fieldset disabled={busy}>
-          <legend>知识库类型</legend>
-          <Radio.Group
-            disabled={busy}
-            options={["文档", "问答"]}
-            value={draft.kind}
-            onChange={(e) => edit({ ...draft, kind: e.target.value })}
-          />
-        </fieldset>
-        <fieldset disabled={busy}>
-          <legend>所属分区</legend>
-          <Radio.Group
-            disabled={busy}
-            options={[...scopes]}
-            value={draft.scope}
-            onChange={(e) => edit({ ...draft, scope: e.target.value })}
-          />
-        </fieldset>
+        {choices.map(({field,label,options}) => (
+          <fieldset key={field} disabled={busy}>
+            <legend>{label}</legend>
+            <Radio.Group disabled={busy} options={[...options]} value={draft[field]}
+              onChange={e => edit({...draft,[field]:e.target.value})}/>
+          </fieldset>
+        ))}
         <label htmlFor="pa-desc">描述（选填）</label>
         <Input.TextArea
           id="pa-desc"
@@ -381,7 +363,7 @@ function Inspector({ title }: { title: string }) {
           <p>{row.description || "暂无描述"}</p>
           <p>
             {row.scope} · {row.count}{" "}
-            {row.kind === "文档" ? "个文档" : "条问答"}
+            {unit(row)}
           </p>
           <Button onClick={() => star(row.id)}>
             {row.starred ? "取消收藏" : "添加收藏"}

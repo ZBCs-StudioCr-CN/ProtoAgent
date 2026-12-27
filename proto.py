@@ -1,14 +1,17 @@
 """ProtoAgent CLI / stdio MCP. Tools are scoped to a single local project."""
 from pathlib import Path
 import json,sys,shutil,argparse
-from engine.model import Graph,Project,Atom,read,update,dump,digest
+from engine.model import ROOT,Graph,Project,Atom,read,update,dump,digest
 from engine.verify import verify_native
-from engine.session import ROOT,ArtboardSession
+from engine.session import ArtboardSession
+from engine.materials import catalog,place,prepare_icons
 
 def export(g,folder,fmt,page=None):
     folder=Path(folder).resolve()
     folder.mkdir(parents=True,exist_ok=True)
     info=g.summary()
+    names=g.assets(fmt,page)
+    prepare_icons(names)
     if fmt=='png':
         from engine.export import shot
         target=folder/((page or g.model.start)+'.png')
@@ -45,11 +48,11 @@ def export(g,folder,fmt,page=None):
         dump(folder/'atom.schema.json',Atom.model_json_schema())
         shutil.copyfile(ROOT/'engine'/'Prototype.tsx',folder/'Prototype.tsx')
         ic=folder/'icons';ic.mkdir(exist_ok=True)
-        for asset in {'LICENSE.txt'}|{a.icon+'.png' for layer in g.layers.values() for a in layer.values() if a.icon}:
+        for asset in ({'LICENSE.txt'} if names else set())|{name+'.png' for name in names}:
             shutil.copyfile(ROOT/'icons'/asset,ic/asset)
         dump(folder/'bindings.json',{page:{k:dict(name=a.bind or k,kind=a.kind,event=g.model.events.get(a.event)) for k,a in nodes.items() if a.event or a.kind in ('input','select','check')} for page,nodes in g.layers.items()})
     else:raise ValueError('unknown format')
-    if fmt not in ('dev','review') and any(a.icon or a.kind=='select' or (fmt=='sketch' and a.checked) for layer in g.layers.values() for a in layer.values()):
+    if names and fmt not in ('dev','review'):
         shutil.copyfile(ROOT/'icons'/'LICENSE.txt',folder/'ICON-LICENSE.txt')
     info['file']=str(target);return info
 
@@ -92,14 +95,24 @@ def serve(p):
         """Initialize an empty workspace with a working two-screen project. Never overwrites."""
         return init(p)
     @api.tool()
-    def describe(section:str='manifest',key:str='')->dict[str,object]:
-        """Read manifest, page, component, tokens, project schema, atom schema or flow paths."""
+    def describe(section:str='manifest',key:str='',page:str='',limit:int=12,offset:int=0)->dict[str,object]:
+        """Use search with key=text or id, node with page and key=id. Also manifest, page, component, tokens, schema, atom, events, flows."""
         g=now()
+        if section=='node':return g.resolve(page,key)
+        if section=='search':return g.find(key,page,limit,offset)
         if section=='manifest':return g.manifest()
         if section=='schema':return Project.model_json_schema()
         if section=='atom':return Atom.model_json_schema()
         if section in ('tokens','flows','events'):return g.raw.get(section,{})
         return g.raw[{'page':'pages','component':'components'}[section]][key]
+    @api.tool()
+    def catalog_search(query:str='',kind:str='component',limit:int=12,offset:int=0,source:str='')->dict[str,object]:
+        """Find components in the current or specified local artboard project, or icons (kind=icon)."""
+        return catalog(Graph(read(source)) if source else now(),query,kind,limit,offset)
+    @api.tool()
+    def component_use(source:str,revision:str,page:str,node:str,instance:dict,expected:str,dry_run:bool=True)->dict[str,object]:
+        """Place {use,x,y,args} from another local artboard project. Pin its source revision and the expected target revision."""
+        return place(p,source,revision,page,node,instance,expected,dry_run,session=now)
     @api.tool()
     def check()->dict[str,object]:
         """Validate references, component expansion, bounds, reachability and named journeys."""
@@ -148,6 +161,9 @@ if __name__=='__main__':
     ag.add_argument('--template',choices=['library','compact'],default='library')
     ag.add_argument('--node')
     ag.add_argument('--query',default='')
+    ag.add_argument('--source',type=Path)
+    ag.add_argument('--limit',type=int,default=12)
+    ag.add_argument('--offset',type=int,default=0)
     ag.add_argument('--nodes',nargs='+')
     ag.add_argument('--fields',nargs='+')
     ag.add_argument('--revision')
@@ -167,15 +183,25 @@ if __name__=='__main__':
             result=run_cli(a,p)
             if result is not None:print(json.dumps(result,ensure_ascii=False))
             sys.exit()
-        if a.cmd in ('catalog','scenarios','history','restore','component-import','component-list','component-use') or a.node or a.nodes or a.fields:
+        if a.cmd in ('scenarios','history','restore','component-import','component-list') or a.nodes or a.fields:
             raise ValueError('this command or scope needs a v2 project')
+        if a.node and a.cmd not in ('inspect','component-use'):
+            raise ValueError('unexpected node scope')
         if a.cmd=='mcp':serve(p);sys.exit()
         if a.cmd=='init':r=init(p)
         elif a.cmd=='schema':r={'project':Project.model_json_schema(),'atom':Atom.model_json_schema()}
         elif a.cmd=='patch':r=update(p,read(a.file),a.expected,a.allow,not a.apply)
+        elif a.cmd=='component-use':
+            if not all((a.source,a.revision,a.file,a.page,a.node,a.expected)):
+                raise ValueError('artboard component-use requires --source --revision --file --page --node --expected')
+            r=place(p,a.source,a.revision,a.page,a.node,read(a.file),a.expected,not a.apply)
         else:
             g=Graph(raw) if raw is not None else Graph(read(p))
-            if a.cmd=='inspect':r=g.manifest() if not a.page else g.raw['pages'][a.page]
+            if a.cmd=='catalog':r=catalog(g,a.query,a.kind or 'component',a.limit,a.offset)
+            elif a.cmd=='inspect':
+                if a.node:r=g.resolve(a.page,a.node)
+                elif a.query:r=g.find(a.query,a.page,a.limit,a.offset)
+                else:r=g.raw['pages'][a.page] if a.page else g.manifest()
             elif a.cmd in ('sketch-text-patch','review-patch'):
                 if a.apply:raise ValueError('preview only, use patch to apply reviewed operations')
                 if a.cmd=='review-patch':

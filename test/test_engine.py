@@ -12,6 +12,58 @@ class Tests(unittest.TestCase):
         self.rev=init(self.p)['revision']
     def test_init_no_overwrite(self):
         with self.assertRaises(FileExistsError):init(self.p)
+
+    def test_material_transfer(self):
+        from engine.materials import place
+        from engine.model import dump
+        src=self.p.with_name('source.json')
+        source=Graph(read(self.p)).patched(read(ROOT/'example/nav-card.json'))
+        dump(src,source.raw)
+        target=read(self.p)
+        target['components']={}
+        target.pop('tokens')
+        for k,other in [('home','details'),('details','home')]:
+            target['pages'][k]['nodes']={'next':dict(kind='button',label='切换',x=5,y=5,w=80,h=40,to=other)}
+        dump(self.p,target)
+        base=Graph(target)
+        slot=dict(use='NavCard',x=20,y=100,args=dict(title='摄影',caption='查看',target='details'))
+        def use(rev=source.rev,dry=True):
+            return place(self.p,src,rev,'home','course',slot,base.rev,dry)
+        with self.assertRaisesRegex(ValueError,'source revision conflict'):
+            use('old')
+        r=use()
+        self.assertEqual(r['components'],['NavCard','Go'])
+        self.assertEqual(r['tokens'],['accent'])
+        self.assertEqual(read(self.p),target)
+        self.assertEqual(use(dry=False)['after'],r['after'])
+        src.unlink()
+        g=Graph(read(self.p))
+        self.assertEqual(g.resolve('home','course.action.press')['labelPath'],'/pages/home/nodes/course/args/caption')
+        self.assertEqual(g.find('摄影')['matches'][0]['node'],'course.title')
+        self.assertEqual(g.diff(base)['affected'],['home'])
+
+    def test_material_conflict(self):
+        from engine.materials import place
+        from engine.model import dump
+        src=self.p.with_name('other.json')
+        raw=read(self.p)
+        raw['tokens']['accent']='#111111'
+        dump(src,raw)
+        instance=raw['pages']['home']['nodes']['open']
+        for node,error in [('open','existing node'),('extra','conflicting tokens')]:
+            with self.assertRaisesRegex(ValueError,error):
+                place(self.p,src,Graph(raw).rev,'home',node,instance,self.rev,False)
+        self.assertEqual(Graph(read(self.p)).rev,self.rev)
+
+    def test_sketch_shapes(self):
+        from engine.sketch import write_sketch,inspect_sketch,import_board
+        g=Graph(read(ROOT/'example/tide/project.json'))
+        file=write_sketch(g,self.p.with_suffix('.sketch'))
+        board=inspect_sketch(file)['artboards'][0]
+        imported,_=import_board(file,board['id'])
+        shapes=[a for n,a in imported.layers['main'].items() if a.kind=='rect' and n!='background']
+        self.assertEqual(len(shapes),board['layers']['rectangle'])
+
     def test_incremental_validation(self):
         import jsonpatch
         g=Graph(read(self.p))
@@ -103,13 +155,27 @@ class Tests(unittest.TestCase):
             async with ClientSession(reader,writer) as sess:
                 await sess.initialize()
                 self.assertEqual({t.name for t in (await sess.list_tools()).tools},set(
-                    'create_project describe check history patch restore preview publish sketch_inspect sketch_import sketch_text_patch review_patch'.split()))
+                    'create_project describe check history patch restore preview publish sketch_inspect sketch_import sketch_text_patch review_patch catalog_search component_use'.split()))
                 async def call(tool,**args):
                     r=await sess.call_tool(tool,args)
                     self.assertFalse(r.isError,str(r.content)[:180])
                     return r
                 self.assertEqual((await call('create_project')).structuredContent['revision'],self.rev)
                 await call('describe',section='page',key='home')
+                hit=(await call('describe',section='search',key='进入详情')).structuredContent['matches'][0]
+                self.assertEqual(hit['node'],'open.press')
+                single=await call('describe',section='node',key=hit['node'],page=hit['page'])
+                self.assertEqual(single.structuredContent['labelPath'],'/pages/home/nodes/open/args/caption')
+                self.assertEqual((await call('catalog_search')).structuredContent['matches'][0]['type'],'Go')
+                external=await call('catalog_search',source=str(ROOT/'example/tide/project.json'),query='Show')
+                self.assertEqual(external.structuredContent['matches'][0]['type'],'Show')
+                if (ROOT/'node_modules/lucide-static/tags.json').is_file():
+                    icons=await call('catalog_search',kind='icon',query='搜索',limit=1)
+                    self.assertEqual(icons.structuredContent['matches'],['search'])
+                    self.assertEqual(icons.structuredContent['next'],1)
+                material=await call('component_use',source=str(self.p),revision=self.rev,page='home',node='extra',
+                                    instance=read(self.p)['pages']['home']['nodes']['open'],expected=self.rev)
+                self.assertEqual(material.structuredContent['affected'],['home'])
                 feedback=dict(kind='protoagent.review/1',revision=self.rev,notes=[],
                               changes=[dict(page='home',node='open.press',before='进入详情',after='查看详情')])
                 proposal=(await call('review_patch',feedback=feedback)).structuredContent

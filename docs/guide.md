@@ -100,7 +100,7 @@ python tools/release.py --zip build/ProtoAgent-source.zip
 
 ### 运行画板
 
-在 Windows 上以 Python 3.14.2、Node 24 和微软雅黑验证。基础依赖见 requirements.txt。PNG 需要 PATH 中的 pdftoppm。Windows 默认读取 C:/Windows/Fonts/msyh.ttc 与 msyhbd.ttc。其他环境用 PROTO_FONT_REGULAR 和 PROTO_FONT_BOLD 指向含中文的 TrueType 字体文件。首次安装时 npm ci 会在本地生成图标。重新生成可运行 npm run icons。
+在 Windows 上以 Python 3.14.2、Node 24 和微软雅黑验证。基础依赖见 requirements.txt。PNG 需要 PATH 中的 pdftoppm。Windows 默认读取 C:/Windows/Fonts/msyh.ttc 与 msyhbd.ttc。其他环境用 PROTO_FONT_REGULAR 和 PROTO_FONT_BOLD 指向含中文的 TrueType 字体文件。npm ci 安装本地图标源文件、标签和许可。首次预览或导出时按需生成 PNG。npm run icons 可重建已缓存的 Lucide 图标。
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -116,6 +116,30 @@ python proto.py mcp work/project.json
 ```
 
 默认输出至项目旁的 `build/<revision>/<format>`。PNG 是单页预览。PDF 使用矢量文字、书签及文内跳转，前景链接裁开底层卡片热区。SVG 按画板保留文本和形状，图标为嵌入图像。导入设计软件时不承诺保留交互。rp1 是本地编译中间稿和资源目录。rp 是供 Axure RP 9 使用的一个可编辑文件，页面切换模拟状态，表单可编辑。没有从手工修改的 RP 或 SVG 反向合并到 JSON 的功能。
+
+### 节点定位与跨工程复用
+
+先确认素材的使用权限。画板工程本身就可以作为组件来源。以下示例在全新工程里添加一行场次，点「查看场次」进入已有详情页。默认示例画板宽 640 像素，场次行宽 590 像素。
+
+```powershell
+$src = 'example/tide/project.json'
+$dst = 'work/transfer/project.json'
+python proto.py init $dst
+python proto.py inspect $src --query '潮水退去以后'
+python proto.py inspect $src --page program --node tide.title
+python proto.py catalog $src --kind icon --query '电影' --limit 5
+$from = (python proto.py catalog $src --query Show | ConvertFrom-Json).revision
+$to = (python proto.py check $dst | ConvertFrom-Json).revision
+python proto.py inspect $dst --page home
+'{"use":"Show","x":24,"y":210,"args":{"time":"19:30","name":"林间最后一班车","detail":"62 分钟 / 双耳录音","target":"details"}}' | Set-Content work/transfer/slot.json -Encoding utf8
+python proto.py component-use $dst --source $src --revision $from --expected $to --page home --node evening --file work/transfer/slot.json
+```
+
+预演结果中 `affected` 应只有 `home`。确认后在最后一条命令末尾加 `--apply` 写入，再用 `python proto.py export $dst --format review` 查看。新实例和四个颜色变量会随目标工程保存，来源工程的其他页面、历史和事件处理不会复制。目标工程应已有对应的跳转目标和事件定义。
+
+- 同名且内容一致的定义直接复用。颜色冲突、图层顺序不同、嵌套组件名由参数动态指定、节点已存在或任一版本过期都会中止操作。后续修改来源组件不会自动更新目标工程。
+- 组件目录按名称或参数搜索。图标支持英文名、英文标签和部分常用中文词。使用 `--limit` 和 `--offset` 分页，每次最多 50 条。图标名称可直接填入 `icon` 字段。保留交付物中的许可说明。
+- `inspect --query` 在可见控件的 ID 和文字中搜索。返回文本最多 80 字符，完整文字由 `--page` 与 `--node` 联合查询。返回的 `labelPath` 可能指向共享定义，仍需预演影响范围。
 
 ### 离线评审与反馈回读
 
@@ -180,7 +204,7 @@ python proto.py verify work/project.json --file work/release/prototype.rp
 ### 模型
 
 - 查看 example/project.json 与 python proto.py schema example/project.json。页面和组件的 nodes 按绘制顺序保存，键是稳定 ID。组件实例用 use、args、x、y，参数用 $name，颜色引用用 ~token。嵌套组件采用局部坐标，最多 16 层。
-- 原子控件有 rect、text、icon、button、input、select、check。to 表示页面目标，bind 是字段名，event 引用 events 注册表。纯色覆盖层可设 overlay 以裁去背后相交的文字及表单。画板是固定尺寸。图标名等于 icons 目录中的 PNG 文件名去掉后缀。
+- 原子控件有 rect、text、icon、button、input、select、check。to 表示页面目标，bind 是字段名，event 引用 events 注册表。纯色覆盖层可设 overlay 以裁去背后相交的文字及表单。画板是固定尺寸。图标可从本地目录按名称或标签查找。
 - 使用 flows 建立跨页面用例。拒绝未注册事件、重复标题、越界控件、断链、孤页、不可返回的路径及损坏的用例。截图请用 preview，交付前检查所有受影响页。evidence 可记录脱敏的证据说明。开发包 manifest 会包含该字段。
 
 ### 前端复用

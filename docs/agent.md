@@ -15,6 +15,14 @@ ProtoAgent 是专为 AI 智能体设计的组件式交互原型编辑器。AI �
 
 Studio 的自定义展示组件可先用 `component_import` 导入本机共享库，用 `component_list` 查找，再用 `component_use` 固定版本并加入当前页面。调用 `component_use` 时先从 `check` 取得 `expected`，默认 `dry_run=true` 预演影响范围，确认后设为 `false`。组件文件使用[声明式 JSON 契约](../example/course-notice.json)，实例属性可参考[示例](../example/course-notice-props.json)。导入不会执行组件文件中的脚本。需要业务交互时扩展受信运行时。[完整命令](guide.md#导入和复用-studio-组件)
 
+## 定位节点与复用素材
+
+画板 v1 从 `check` 取得版本。定位文案时先用 `describe(section="search",key="潮水退去以后")`，再用 `describe(section="node",page="program",key="tide.title")` 查看位置、非默认属性、相关流程和源字段 `labelPath`。需要判断全局关系时再读完整清单。
+
+选择组件时，用 `catalog_search(query="Show",source="已有画板工程的绝对路径")` 取得参数和来源版本，用 `catalog_search(kind="icon",query="ticket")` 找到图标。查询默认返回 12 条，`next` 非空时将它作为下一次的 `offset`。
+
+跨工程调用 `component_use` 需要来源工程 `source`、来源版本 `revision`、目标页面 `page`、新节点 `node`、实例 `instance` 和目标版本 `expected`。预演通过后核对组件、颜色和影响页，确认后使用同一组参数并设置 `dry_run=false`。[可运行示例](guide.md#节点定位与跨工程复用)
+
 ## 处理离线评审
 
 画板项目可以用 `publish(format="review")` 生成一个本地 HTML 文件。评审者在浏览器中导出反馈后，Agent 可按以下顺序处理。

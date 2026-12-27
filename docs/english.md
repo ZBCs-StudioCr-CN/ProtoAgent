@@ -30,6 +30,8 @@ This compares the workflow of generating a single HTML page. A well-engineered w
 
 ## Reusing components
 
+Artboards support local component reuse across projects. Use `catalog_search` to inspect a source project's component parameters and revision, then preview `component_use` with a target page, a new node ID and instance arguments. The destination keeps its own copy of the selected definition, nested components and referenced color tokens. Conflicting definitions stop the transfer. Searchable Lucide icons are rasterized on demand.
+
 The [Favorites example](../example/add-favorites.json) adds a screen and two instances of the Go button. Both the new route and the existing detail flow remain available. The [agent walkthrough](agent.md) covers scope checks, previews and rollback.
 
 ## Other ways to use the editor
