@@ -4,6 +4,8 @@
 
 ProtoAgent is a local prototyping editor for AI agents. The v1 artboard engine supports reusable components, multi-page flows and scoped edits. Studio v2 provides two interactive knowledge-base templates and a shared local library of JSON display components.
 
+For a verified handoff, run `python proto.py deliver example/tide/project.json --formats sketch pdf svg dev` after setup. The offline browser follows named journeys and visits all artboards. Projects with a portrait layout are checked in both orientations. Open `index.html` to try the result. The separate ZIP includes the editable project and selected exports without earlier revisions.
+
 ## Tide Cinema
 
 The [sample project](../example/tide/project.json) covers three screenings across seven artboards. A shared poster changes with the time of day. Designers can edit grouped Sketch layers, reviewers can follow links in a PDF and developers can use the React package. [Sketch handoff](sketch.md) also supports single-artboard import and proposals for single-line text edits when layer IDs and revision metadata survive the round trip.

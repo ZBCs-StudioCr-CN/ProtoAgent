@@ -63,6 +63,29 @@ class Page(Strict):
     group:str='General'
     evidence:str='design'
     nodes:dict[Key,dict]
+
+# Alternate layout can position existing nodes, never redefine their behavior.
+Geometry = dict[Key,dict[Key,dict[Literal['x','y','w','h','radius','size'],int]]]
+class Portrait(Strict):
+    width:int=Field(gt=0,le=5000)
+    height:int=Field(gt=0,le=5000)
+    components:Geometry={}
+    pages:Geometry={}
+
+    def project(self,source):
+        if self.width >= self.height or source['width'] <= source['height']:
+            raise ValueError('portrait requires a landscape board and a taller alternate layout')
+        raw = deepcopy({key:value for key,value in source.items() if key!='portrait'})
+        raw.update(width=self.width,height=self.height)
+        for section,groups in [('pages',self.pages),('components',self.components)]:
+            for key,overrides in groups.items():
+                nodes = raw.get(section,{}).get(key,{}).get('nodes',{})
+                for name,values in overrides.items():
+                    if name not in nodes:
+                        raise ValueError(f'unknown portrait node {section}/{key}/{name}')
+                    nodes[name].update(values)
+        return raw
+
 class Project(Strict):
     version:Literal[1]
     name:str
@@ -74,6 +97,7 @@ class Project(Strict):
     pages:dict[Key,Page]
     events:dict[Key,str]={}
     flows:dict[Key,list[Key]]={}
+    portrait:Portrait|None=None
 
 def read(path):return json.loads(Path(path).read_text(encoding='utf-8-sig'))
 def serialize(o):return json.dumps(o,ensure_ascii=False,indent=2,allow_nan=False)+'\n'
@@ -170,6 +194,13 @@ class Graph:
             if len(path)<2:raise ValueError('empty path '+name)
             for a,b in zip(path,path[1:]):
                 if b not in self.edges.get(a,set()):raise ValueError(f'broken flow {name}: {a} -> {b}')
+        self.portrait=None
+        if m.portrait:
+            self.portrait=Graph(m.portrait.project(raw),
+                                _previous=_previous.portrait if _previous else None,_dirty=_dirty)
+            for page in self.order:
+                if self.layers[page].keys()!=self.portrait.layers[page].keys():
+                    raise ValueError('portrait changes visible nodes on '+page)
 
     def _check_icon(self,name):
         if name not in self.icon_names:
@@ -179,8 +210,11 @@ class Graph:
     def fingerprint(self,key):
         if key not in self._fingerprints:
             m=self.model
-            self._fingerprints[key]=digest([m.width,m.height,m.pages[key].title,[
-                (k,v.model_dump(),m.events.get(v.event)) for k,v in self.layers[key].items()]])
+            data=[m.width,m.height,m.pages[key].title,[
+                (k,v.model_dump(),m.events.get(v.event)) for k,v in self.layers[key].items()]]
+            if self.portrait:
+                data.append(self.portrait.fingerprint(key))
+            self._fingerprints[key]=digest(data)
         return self._fingerprints[key]
 
     def expand(self,key,nodes,props,x,y,path,stack):
@@ -222,16 +256,22 @@ class Graph:
                     self.layers[key][name]=a
             except Exception as ex:raise ValueError(f'{key}/{name}: {ex}') from ex
     def summary(self):
-        return dict(revision=self.rev,pages=len(self.layers),components=len(self.users),widgets=self._widgets,links=self._links,flows=len(self.model.flows))
+        info=dict(revision=self.rev,pages=len(self.layers),components=len(self.users),widgets=self._widgets,links=self._links,flows=len(self.model.flows))
+        if self.portrait:
+            info['portrait']=dict(width=self.portrait.model.width,height=self.portrait.model.height)
+        return info
 
     def resolve(self, page, node):
         atom=self.layers.get(page,{}).get(node)
         if atom is None:
             raise ValueError('unknown page or visible node')
-        return dict(revision=self.rev,page=page,node=node,
+        result=dict(revision=self.rev,page=page,node=node,
                     atom=atom.model_dump(exclude_defaults=True),
                     labelPath=label_pointer(self,page,node) if atom.label else None,
                     flows=[key for key,path in self.model.flows.items() if page in path])
+        if self.portrait:
+            result['portrait']=self.portrait.layers[page][node].model_dump(include={'x','y','w','h','radius','size'})
+        return result
 
     def find(self, query, page='', limit=12, offset=0):
         if page and page not in self.layers:
@@ -259,12 +299,18 @@ class Graph:
         return names
     def manifest(self):
         return dict(**self.summary(),start=self.model.start,componentUsers={k:sorted(v) for k,v in self.users.items()},screens={k:dict(title=p.title,group=p.group,evidence=p.evidence,fingerprint=self.fingerprint(k),destinations=sorted(self.edges[k])) for k,p in self.model.pages.items()})
-    def diff(self,b):
+    def diff(self,b,allow=None):
         changed=self.layers.keys()^b.layers.keys()
         for k in self.layers.keys() & b.layers.keys():
             if self.layers[k] is not b.layers[k] and self.fingerprint(k)!=b.fingerprint(k):
                 changed.add(k)
-        return dict(before=self.rev,after=b.rev,affected=sorted(changed),orderChanged=self.order!=b.order,flowsChanged=self.model.flows!=b.model.flows,startChanged=self.model.start!=b.model.start,eventsChanged=self.model.events!=b.model.events)
+        diff = dict(before=self.rev,after=b.rev,affected=sorted(changed),orderChanged=self.order!=b.order,flowsChanged=self.model.flows!=b.model.flows,startChanged=self.model.start!=b.model.start,eventsChanged=self.model.events!=b.model.events)
+        if allow is not None:
+            if not changed <= set(allow):
+                raise ValueError(f'unexpected change {diff}')
+            if diff['startChanged'] or (diff['orderChanged'] and self.layers.keys()==b.layers.keys()):
+                raise ValueError('global navigation change outside scoped patch')
+        return diff
     def patched(self, ops):
         """Copy only written subtrees. Global edits use a fresh validation."""
         if not isinstance(ops,list) or not 1 <= len(ops) <= 500:
@@ -329,9 +375,7 @@ def update(path,ops,expected,allow=None,dry=False,*,session=None):
         g=session() if session else Graph(read(path))
         if g.rev!=expected:raise ValueError('revision conflict')
         after=session.candidate(g,ops) if session else g.patched(ops)
-        diff=g.diff(after)
-        if allow is not None and not set(diff['affected'])<=set(allow):raise ValueError(f'unexpected change {diff}')
-        if allow is not None and (diff['startChanged'] or (diff['orderChanged'] and g.layers.keys()==after.layers.keys())):raise ValueError('global navigation change outside scoped patch')
+        diff=g.diff(after,allow)
         if not dry and g.rev!=after.rev:
             dump(path.parent/'.history'/(g.rev+'.json'),g.raw)
             source=serialize(after.raw).encode('utf-8')

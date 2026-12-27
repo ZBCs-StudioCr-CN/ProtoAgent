@@ -4,7 +4,7 @@
 
 [潮汐放映室](#潮汐放映室) · [接入 AI 助手](docs/agent.md) · [使用手册](docs/guide.md) · [体验知识库样例](https://zbcs-studiocr-cn.github.io/ProtoAgent/) · [测试记录](docs/verification.md) · [下载示例](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases/tag/v2.0.0-alpha.1) · [English](docs/english.md)
 
-ProtoAgent 在本地保存组件、实例参数、页面和交互。智能体可以读取工程，预演修改并列出受影响的页面。确认改动后，团队可继续在原工程上迭代。
+团队提出需求，AI 从本地工程选择组件、调整实例，再让浏览器实际走完交互流程。交付时，体验者打开网页就能操作原型。下一轮改动从同一版的组件工程继续。[查看成品和可编辑工程的交付方式](docs/guide.md#直接交付成品)
 
 - **画板 v1** 支持自定义组件、多页导航和多格式交付。[跨页复用导航卡](docs/agent.md#创建并复用导航卡)展示了一个组件如何在不同页面使用不同的文案和目标。
 - **Studio v2** 提供可交互的知识库模板，支持本地 JSON 展示组件。浏览器可验证搜索、收藏、表单提交和失败重试。[体验知识库](https://zbcs-studiocr-cn.github.io/ProtoAgent/)
@@ -42,7 +42,7 @@ python proto.py export example/tide/project.json --format review --out work/tide
 | 快速展示一个页面 | 写好标记、样式和脚本即可打开 | 先选合适的组件或画板模型，再生成预览 |
 | 让多处保持一致 | AI 需要识别并修改各处重复代码 | 引用同一个组件，通过实例参数表达差异 |
 | 只改一个位置 | 依赖 AI 找准相关代码，并自行检查连带变化 | 限定页面、节点和字段，先预演再提交 |
-| 验证一条操作路径 | 需要另写并维护测试 | 检查链接与命名流程，Studio 还能运行浏览器业务场景 |
+| 验证一条操作路径 | 需要另写并维护测试 | 交付时在离线浏览器点击画板流程，Studio 运行表单、重试等业务场景 |
 | 换一个会话继续 | 下一位 Agent 需要重新理解页面代码与约定 | 工程保留稳定 ID、组件契约、版本和恢复入口 |
 | 交给不同角色 | 通常以网页和源码为起点另行制作 | 画板工程可导出 Sketch、PDF、SVG、React 和可选的 Axure RP 9 |
 
@@ -100,10 +100,10 @@ python -m pip install -r requirements-studio.txt
 npm ci
 python -m playwright install chromium
 python proto.py studio-init work/library/project.json
-python proto.py check work/library/project.json
+python proto.py deliver work/library/project.json
 ```
 
-运行 `python proto.py scenarios work/library/project.json` 可生成离线原型，返回结果中的 `file` 指向网页入口。[客户端配置示例](mcp.example.json)中的两个目录占位符分别对应项目根目录和工程目录。
+返回的 `file` 指向成品网页，`bundle` 指向含工程的交付包。需要查看状态图和测试报告时，可单独运行 `scenarios`。[客户端配置示例](mcp.example.json)中的两个目录占位符分别对应项目根目录和工程目录。
 
 ## 选哪种工程
 

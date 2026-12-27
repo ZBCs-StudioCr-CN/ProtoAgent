@@ -25,13 +25,16 @@ function notice(dir) {
   return title+docs.map(read).join("\n");
 }
 
-async function bundle(source, folder, review) {
+async function bundle(source, folder, mode) {
+  const board = mode !== "build";
+  const present = mode === "present";
   const {outputFiles,metafile} = await build({
-    entryPoints: [review ? "studio/review.tsx" : "studio/workspace.tsx"],
-    outdir: folder ?? "review", platform:"browser", target:"es2022", jsx:"automatic",
-    format:review ? "esm" : "iife", bundle:true, minify:true, write:false,
+    entryPoints: [board ? "studio/review.tsx" : "studio/workspace.tsx"],
+    outdir: folder ?? mode, platform:"browser", target:"es2022", jsx:"automatic",
+    format:board ? "esm" : "iife", bundle:true, minify:true, write:false,
     metafile:true, legalComments:"inline",
-    define: {"process.env.NODE_ENV":'"production"',...(!review && {PROTO_PROJECT:JSON.stringify(source)})},
+    define: {"process.env.NODE_ENV":'"production"',...(board
+      ? {PROTO_PRESENT:String(present)} : {PROTO_PROJECT:JSON.stringify(source)})},
   });
   const asset = ext => outputFiles.find(f => f.path.endsWith(ext)).text;
   const packages = new Set();
@@ -41,7 +44,7 @@ async function bundle(source, folder, review) {
   }
   const notices = Array.from(packages,notice).sort();
   let data = "";
-  if (review) {
+  if (board) {
     const assets = {};
     for (const nodes of Object.values(source.pages)) for (const a of nodes) {
       if (a.kind !== "icon" || Object.hasOwn(assets,a.icon)) continue;
@@ -57,11 +60,11 @@ async function bundle(source, folder, review) {
   const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
-<title>${review ? "原型评审" : "知识库"} · ProtoAgent</title>
-<style>${review ? "" : ":root{--accent:"+source.theme.accent+"}"}${asset(".css")}</style></head>
-<body><div id="${review ? "root" : "studio"}"></div>${data}
-<script${review ? ' type="module"' : ""}>${asset(".js").replace(/<\/script/gi,"<\\/script")}</script></body></html>`;
-  if (review) return process.stdout.write(html);
+<title>${present ? "" : (board ? "原型评审" : "知识库")+" · ProtoAgent"}</title>
+<style>${board ? "" : ":root{--accent:"+source.theme.accent+"}"}${present ? "body{margin:0}" : asset(".css")}</style></head>
+<body><div id="${board ? "root" : "studio"}"></div>${data}
+<script${board ? ' type="module"' : ""}>${asset(".js").replace(/<\/script/gi,"<\\/script")}</script></body></html>`;
+  if (board) return process.stdout.write(html);
   fs.mkdirSync(folder,{recursive:true});
   fs.writeFileSync(path.join(folder,"THIRD-PARTY.txt"),notices.join("\n\n"));
   fs.writeFileSync(path.join(folder,"index.html"),html);
@@ -69,8 +72,8 @@ async function bundle(source, folder, review) {
 
 const [mode,folder] = process.argv.slice(2);
 const input = JSON.parse(fs.readFileSync(0,"utf8"));
-if (mode === "review") await bundle(input,folder,true);
-else if (mode === "build") await bundle(validateProject(input),folder,false);
+if (mode === "review" || mode === "present") await bundle(input,folder,mode);
+else if (mode === "build") await bundle(validateProject(input),folder,mode);
 else if (mode === "check") console.log(JSON.stringify(catalogEntries(validateProject(input).custom)));
 else if (mode === "component") console.log(JSON.stringify(component(input)));
 else if (mode === "components") console.log(JSON.stringify(input.map(item => {

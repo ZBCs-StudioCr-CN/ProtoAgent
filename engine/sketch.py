@@ -134,10 +134,10 @@ def group_instances(items, pid, prefix=''):
         yield obj
 
 
-def write_sketch(g, target):
+def write_sketch(g, target, *, source_revision=None):
     w,h = g.model.width,g.model.height
     page = layer('page','page',g.model.name,0,0,0,0)
-    page['userInfo'] = {'org.protoagent': {'revision':g.rev}}
+    page['userInfo'] = {'org.protoagent': {'revision':source_revision or g.rev}}
     images, boards = {}, {}
     for index,pid in enumerate(g.order):
         board = layer('artboard','board/'+pid,g.model.pages[pid].title,

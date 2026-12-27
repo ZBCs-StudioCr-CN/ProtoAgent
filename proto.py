@@ -1,60 +1,11 @@
 """ProtoAgent CLI / stdio MCP. Tools are scoped to a single local project."""
 from pathlib import Path
-import json,sys,shutil,argparse
-from engine.model import ROOT,Graph,Project,Atom,read,update,dump,digest
+import json,sys,argparse
+from engine.model import ROOT,Graph,Project,Atom,read,update,digest
 from engine.verify import verify_native
 from engine.session import ArtboardSession
-from engine.materials import catalog,place,prepare_icons
-
-def export(g,folder,fmt,page=None):
-    folder=Path(folder).resolve()
-    folder.mkdir(parents=True,exist_ok=True)
-    info=g.summary()
-    names=g.assets(fmt,page)
-    prepare_icons(names)
-    if fmt=='png':
-        from engine.export import shot
-        target=folder/((page or g.model.start)+'.png')
-        shot(g,target,page or g.model.start)
-    elif fmt=='svg':
-        from engine.vector import svg
-        target=svg(g,folder,page)
-    elif fmt=='sketch':
-        from engine.sketch import write_sketch
-        target=write_sketch(g,folder/'prototype.sketch')
-    elif fmt=='review':
-        from engine.review import build_review
-        target=build_review(g,folder/'index.html')
-    elif fmt=='pdf':
-        from engine.export import pdf
-        target=folder/'review.pdf'
-        info.update(pdf(g,target))
-    elif fmt=='rp1':
-        from engine.export import rp1
-        target=rp1(g,folder)
-    elif fmt=='rp':
-        from engine.export import native
-        target=Path(native(g,folder))
-        result=read(folder/'compiler.log')
-        counts=result['rpBuilt']['counts']
-        if counts['pages']!=info['pages'] or counts['interactions']<info['links'] or counts['problems'] or counts['danglingRefs']:raise ValueError('native verification failed '+str(counts))
-        info['native']=counts
-        info['verified']=verify_native(g,target)
-    elif fmt=='dev':
-        target=folder/'screens.json';dump(target,g.dev())
-        dump(folder/'manifest.json',g.manifest())
-        dump(folder/'components.json',g.raw.get('components',{}))
-        dump(folder/'tokens.json',g.model.tokens)
-        dump(folder/'atom.schema.json',Atom.model_json_schema())
-        shutil.copyfile(ROOT/'engine'/'Prototype.tsx',folder/'Prototype.tsx')
-        ic=folder/'icons';ic.mkdir(exist_ok=True)
-        for asset in ({'LICENSE.txt'} if names else set())|{name+'.png' for name in names}:
-            shutil.copyfile(ROOT/'icons'/asset,ic/asset)
-        dump(folder/'bindings.json',{page:{k:dict(name=a.bind or k,kind=a.kind,event=g.model.events.get(a.event)) for k,a in nodes.items() if a.event or a.kind in ('input','select','check')} for page,nodes in g.layers.items()})
-    else:raise ValueError('unknown format')
-    if names and fmt not in ('dev','review'):
-        shutil.copyfile(ROOT/'icons'/'LICENSE.txt',folder/'ICON-LICENSE.txt')
-    info['file']=str(target);return info
+from engine.materials import catalog,place
+from engine.delivery import export, deliver as build_delivery, FORMATS
 
 def init(p):
     p.parent.mkdir(parents=True,exist_ok=True)
@@ -143,18 +94,26 @@ def serve(p):
         from engine.review import proposal
         return proposal(now(),feedback,session=now)
     @api.tool()
+    async def deliver(changes:list[dict]|dict|None=None, expected:str|None=None,
+                      allowed_pages:list[str]|None=None, formats:list[str]|None=None)->dict[str,object]:
+        """Verify and deliver a standalone prototype and editable ZIP. Optional scoped patch or review feedback runs on a copy only. Optional pdf, sketch, svg, dev."""
+        import asyncio
+        return await asyncio.to_thread(build_delivery,p,changes=changes,expected=expected,
+                                       allowed_pages=allowed_pages,formats=formats)
+    @api.tool()
     def publish(format:str)->dict[str,object]:
-        """Build review (offline feedback), sketch, rp, rp1, pdf, svg or dev locally."""
+        """Build present (viewer), review (offline feedback), sketch, rp, rp1, pdf, svg or dev locally."""
         g=now()
-        if format not in ['dev','pdf','svg','rp','rp1','sketch','review']:raise ValueError('invalid format')
+        if format not in ['dev','pdf','svg','rp','rp1','sketch','review','present']:raise ValueError('invalid format')
         return export(g,p.parent/'build'/g.rev/format,format)
     api.run(transport='stdio')
 
 if __name__=='__main__':
     ag=argparse.ArgumentParser()
-    ag.add_argument('cmd',choices='init check inspect schema patch diff export verify mcp studio-init catalog scenarios history restore component-import component-list component-use sketch-inspect sketch-import sketch-text-patch review-patch'.split())
+    ag.add_argument('cmd',choices='init check inspect schema patch diff export deliver verify mcp studio-init catalog scenarios history restore component-import component-list component-use sketch-inspect sketch-import sketch-text-patch review-patch'.split())
     ag.add_argument('project',type=Path)
-    ag.add_argument('--format',choices=['dev','pdf','png','svg','rp','rp1','sketch','review'],default='dev')
+    ag.add_argument('--format',choices=['dev','pdf','png','svg','rp','rp1','sketch','review','present'])
+    ag.add_argument('--formats',choices=FORMATS,nargs='+')
     ag.add_argument('--board')
     ag.add_argument('--file',type=Path);ag.add_argument('--out',type=Path)
     ag.add_argument('--page');ag.add_argument('--expected');ag.add_argument('--allow',nargs='*');ag.add_argument('--apply',action='store_true')
@@ -169,6 +128,8 @@ if __name__=='__main__':
     ag.add_argument('--revision')
     ag.add_argument('--kind');ag.add_argument('--version')
     a=ag.parse_args();p=a.project.resolve()
+    if a.cmd=='export' and not a.format:a.format='dev'
+    if a.formats and a.cmd!='deliver':ag.error('--formats requires deliver')
     try:
         if a.cmd=='sketch-inspect':
             from engine.sketch import inspect_sketch
@@ -176,6 +137,13 @@ if __name__=='__main__':
             sys.exit()
         if a.cmd=='sketch-import':
             print(json.dumps(sketch_draft(p,a.file,a.board,a.apply),ensure_ascii=False))
+            sys.exit()
+        if a.cmd=='deliver':
+            if a.apply or a.format or a.page or a.node:
+                raise ValueError('deliver always builds a new complete project, use --formats for extra files')
+            result=build_delivery(p,a.out,changes=read(a.file) if a.file else None,expected=a.expected,
+                                  allowed_pages=a.allow,allowed_nodes=a.nodes,allowed_fields=a.fields,formats=a.formats)
+            print(json.dumps(result,ensure_ascii=False))
             sys.exit()
         raw=read(p) if a.cmd not in ('init','studio-init') and p.exists() else None
         if a.cmd=='studio-init' or (raw is not None and raw.get('version')==2):

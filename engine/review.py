@@ -47,6 +47,10 @@ def editable(g, page, name, atom):
 
 
 def proposal(g, feedback, *, session=None):
+    return preview_feedback(g, feedback, session=session)[0]
+
+
+def preview_feedback(g, feedback, *, session=None):
     """Reconstruct pointers from the current graph, never from client input."""
     review = Feedback.model_validate(feedback)
     if review.revision != g.rev:
@@ -72,7 +76,7 @@ def proposal(g, feedback, *, session=None):
     result = dict(expected=g.rev,operations=ops,affected=[],nodes=[],flows=[],
                   notes=[n.model_dump() for n in review.notes])
     if not ops:
-        return result
+        return result, g
     candidate = session.candidate(g,ops) if session else g.patched(ops)
     result['affected'] = g.diff(candidate)['affected']
     result['after'] = candidate.rev
@@ -90,14 +94,20 @@ def proposal(g, feedback, *, session=None):
             result['nodes'].append(dict(page=page,node=name))
     affected = set(result['affected'])
     result['flows'] = [k for k,v in g.model.flows.items() if affected.intersection(v)]
-    return result
+    return result, candidate
 
 
-def review_data(g):
+def review_data(g, *, present=False):
     data = g.dev()
     # The offline player simulates event controls. It never calls business actions.
     data.pop('flows',None)
     data['events'] = {key:key for key in data['events']}
+    data.update(name=g.model.name,revision=g.rev,order=g.order,
+                titles={k:p.title for k,p in g.model.pages.items()})
+    if present:
+        if g.portrait:
+            data['portrait'] = review_data(g.portrait,present=True)
+        return data
     fields = {}
     for page, atoms in data['pages'].items():
         for item in atoms:
@@ -106,13 +116,11 @@ def review_data(g):
             if pointer:
                 # Opaque indices link instances without shipping project internals.
                 item['field'] = fields.setdefault(pointer,len(fields))
-    data.update(name=g.model.name,revision=g.rev,order=g.order,
-                titles={k:p.title for k,p in g.model.pages.items()})
     return data
 
 
-def build_review(g, target: Path):
+def build_review(g, target: Path, *, present=False):
     from .studio import _run_compiler
-    data = json.dumps(review_data(g),ensure_ascii=False,separators=(',',':'))
-    atomic(target,_run_compiler('review',data))
+    data = json.dumps(review_data(g,present=present),ensure_ascii=False,separators=(',',':'))
+    atomic(target,_run_compiler('present' if present else 'review',data))
     return target

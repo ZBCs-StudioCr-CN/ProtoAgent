@@ -1,5 +1,8 @@
 import unittest,sys,tempfile,asyncio
 from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZipFile
+from engine.delivery import deliver
 from engine.model import Graph,read,update
 from engine.export import hitboxes
 from proto import init,ROOT,export
@@ -12,6 +15,80 @@ class Tests(unittest.TestCase):
         self.rev=init(self.p)['revision']
     def test_init_no_overwrite(self):
         with self.assertRaises(FileExistsError):init(self.p)
+
+    def test_delivery_revision_and_scope(self):
+        target=self.p.parent/'result'
+        edit=[dict(op='replace',path='/pages/home/nodes/name/label',value='新名称')]
+        for rev,scope in [('old',['home']),(self.rev,None),(self.rev,['details'])]:
+            with self.assertRaises(ValueError):
+                deliver(self.p,target,changes=edit,expected=rev,allowed_pages=scope)
+        with self.assertRaises(ValueError):
+            deliver(self.p,target,formats=['../other'])
+        self.assertFalse(target.exists())
+        self.assertEqual(Graph(read(self.p)).rev,self.rev)
+
+    def test_portrait_reuses_content_and_tracks_layout_scope(self):
+        from engine.review import review_data
+        from engine.sketch import text_patch
+        raw=read(self.p)
+        raw['portrait']=dict(width=420,height=740,pages={'home':{'name':{'w':300}}},
+                             components={'Go':{'press':{'w':250}}})
+        g=Graph(raw)
+        self.assertEqual(g.resolve('details','back.press')['portrait']['w'],250)
+        self.assertNotIn('portrait',review_data(g))
+        self.assertNotIn('field',review_data(g,present=True)['portrait']['pages']['home'][1])
+        def edit(path,value):
+            return g.patched([dict(op='replace',path=path,value=value)])
+        named=edit('/pages/home/nodes/name/label','更新')
+        self.assertEqual(named.portrait.layers['home']['name'].label,'更新')
+        self.assertEqual(g.diff(named)['affected'],['home'])
+        resized=edit('/portrait/components/Go/press/w',200)
+        self.assertEqual(g.diff(resized)['affected'],['details','home'])
+        with self.assertRaisesRegex(ValueError,'unexpected change'):
+            g.diff(resized,['home'])
+        for bad in ({'label':'替换'},{'to':'home'},{'w':500}):
+            with self.assertRaises(ValueError):
+                edit('/portrait/pages/home/name',bad)
+        self.assertEqual(g.portrait.layers['home']['name'].w,300)
+        sketch=export(g.portrait,self.p.parent/'portrait','sketch',source_revision=g.rev)
+        self.assertEqual(text_patch(g,Path(sketch['file']))['operations'],[])
+
+    def test_delivery_feedback_copy(self):
+        original=self.p.read_bytes()
+        feedback=dict(kind='protoagent.review/1',revision=self.rev,
+                      changes=[dict(page='home',node='open.press',before='进入详情',after='查看介绍')],
+                      notes=[dict(page='home',body='private comment')])
+        def verify(graph,html,cover):
+            self.assertEqual(graph.layers['home']['open.press'].label,'查看介绍')
+            html.write_bytes(b'page')
+            cover.write_bytes(b'image')
+            return dict(pages=2,flows=1,clicks=2)
+        with patch('engine.delivery.export'), patch('engine.journeys.verify_presentation',verify):
+            result=deliver(self.p,changes=feedback,expected=self.rev,allowed_pages=['home'])
+        self.assertEqual(result['affected'],['home'])
+        self.assertEqual(len(result['notes']),1)
+        self.assertEqual(Graph(read(result['project'])).rev,result['revision'])
+        self.assertEqual(self.p.read_bytes(),original)
+        with ZipFile(result['bundle']) as bundle:
+            self.assertEqual(set(bundle.namelist()),{'project.json','index.html','cover.png'})
+            self.assertNotIn(b'private comment',bundle.read('project.json'))
+        with self.assertRaises(FileExistsError):
+            deliver(self.p,Path(result['file']).parent)
+
+    def test_delivery_failure_and_concurrent_change(self):
+        out=self.p.parent/'result'
+        with patch('engine.delivery.export'),patch('engine.journeys.verify_presentation') as verify:
+            verify.side_effect=ValueError('blocked link')
+            with self.assertRaisesRegex(ValueError,'blocked link'):
+                deliver(self.p,out)
+            self.assertFalse(out.exists())
+            def edit(graph,html,cover):
+                update(self.p,[dict(op='replace',path='/name',value='New')],self.rev)
+            verify.side_effect=edit
+            with self.assertRaisesRegex(ValueError,'revision conflict'):
+                deliver(self.p,out)
+        self.assertFalse(out.exists())
+        self.assertEqual(read(self.p)['name'],'New')
 
     def test_material_transfer(self):
         from engine.materials import place
@@ -155,7 +232,7 @@ class Tests(unittest.TestCase):
             async with ClientSession(reader,writer) as sess:
                 await sess.initialize()
                 self.assertEqual({t.name for t in (await sess.list_tools()).tools},set(
-                    'create_project describe check history patch restore preview publish sketch_inspect sketch_import sketch_text_patch review_patch catalog_search component_use'.split()))
+                    'create_project describe check history patch restore preview publish deliver sketch_inspect sketch_import sketch_text_patch review_patch catalog_search component_use'.split()))
                 async def call(tool,**args):
                     r=await sess.call_tool(tool,args)
                     self.assertFalse(r.isError,str(r.content)[:180])

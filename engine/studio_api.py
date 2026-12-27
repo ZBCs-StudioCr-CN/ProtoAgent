@@ -129,6 +129,17 @@ def serve(path):
         return Image(data=images[f'{state}-{width}.png'],format='png')
 
     @api.tool()
+    async def deliver(changes:list[dict]|None=None, expected:str|None=None,
+                      allowed_pages:list[str]|None=None, allowed_nodes:list[str]|None=None,
+                      allowed_fields:list[str]|None=None) -> dict[str,object]:
+        """Run acceptance scenarios and deliver a standalone prototype and editable ZIP. Optional scoped changes run on a copy only."""
+        import asyncio
+        from .delivery import deliver as build_delivery
+        return await asyncio.to_thread(build_delivery, path, changes=changes, expected=expected,
+                                       allowed_pages=allowed_pages, allowed_nodes=allowed_nodes,
+                                       allowed_fields=allowed_fields)
+
+    @api.tool()
     def publish(format:str='web') -> dict[str,object]:
         """Validate and deliver a local offline web package. No external publish."""
         if format!='web':

@@ -9,6 +9,20 @@ ProtoAgent 在本地运行。智能体通过 MCP 或命令行读取工程和组�
 | Studio v2 试用版 | 在已注册模板中按节点修改属性，复测表单与数据行为 | 可离线打开的网页、九张状态图和验收报告 |
 | 画板 v1 | 复用自定义组件，增删页面、节点、跳转和流程 | Sketch、PNG、PDF、SVG、React 开发包和可选 RP9 |
 
+## 直接交付成品
+
+完成[本机安装](../README.md#从本机开始)后，AI 可直接把当前版本交给离线 Chromium 验收。通过后生成一个新目录，保留原工程和历次交付。
+
+```powershell
+python proto.py deliver example/tide/project.json --formats sketch pdf svg dev
+```
+
+- 体验者打开 `index.html` 即可操作原型。画板支持浏览器前进和返回，表单仅在本次演示中保留，业务按钮不提交真实数据。
+- 继续编辑时使用 `ProtoAgent.zip`。其中包含本版工程、网页、封面和所选格式。Studio 附带当前快照与依赖声明。交付包不含旧版历史、评审留言和验收日志。重新编辑需要匹配版本的 ProtoAgent 和本机依赖。
+- 画板按命名流程实际点击，并访问其余页面。配置了竖屏排版的工程会分别验收两种布局，竖屏导出物位于 `portrait/`。未配置时按原画板比例缩放。Studio 交付网页，运行模板定义的业务场景。
+
+只生成画板网页可用 `export --format present`，征集改字意见可用 `export --format review`。这两个快捷导出都跳过浏览器验收。
+
 ## 组件和文件存在哪里
 
 - **画板 v1**　`project.json` 保存组件定义、实例、页面和流程。`patch --file` 读取本地 JSON 操作列表。通过 `add` 写入 `/components/组件名`，再用 `use` 和 `args` 引用。[创建导航卡的例子](agent.md#创建并复用导航卡)展示了完整流程。备份历史版本时带上同目录的 `.history/`。

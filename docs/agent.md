@@ -15,6 +15,24 @@ ProtoAgent 是专为 AI 智能体设计的组件式交互原型编辑器。AI �
 
 Studio 的自定义展示组件可先用 `component_import` 导入本机共享库，用 `component_list` 查找，再用 `component_use` 固定版本并加入当前页面。调用 `component_use` 时先从 `check` 取得 `expected`，默认 `dry_run=true` 预演影响范围，确认后设为 `false`。组件文件使用[声明式 JSON 契约](../example/course-notice.json)，实例属性可参考[示例](../example/course-notice-props.json)。导入不会执行组件文件中的脚本。需要业务交互时扩展受信运行时。[完整命令](guide.md#导入和复用-studio-组件)
 
+## 从需求到可体验的版本
+
+交付当前工程直接调用 `deliver()`。返回的 `file` 是网页，`cover` 是首屏图，`bundle` 是可继续编辑的压缩包。工具在本机工作，交付失败时保留原工程。可按验收错误中的页面和节点定位问题，修正后重试。
+
+需要对照新旧版本时，`deliver` 接收 `changes`、`expected` 和 `allowed_pages`，在副本执行已限定范围的修改。画板的 `changes` 可以是补丁数组或带版本的评审反馈对象，留言只随结果返回。Studio 接收补丁数组，还需指定 `allowed_nodes` 和 `allowed_fields`。CLI 使用 `--file`、`--expected`、`--allow`、`--nodes`、`--fields`。交付成功后 `project` 指向新版工程，原工程指针保持不变。
+
+横向画板可以在 `project.json` 内定义 `portrait`，指定竖屏宽高，按组件或页面的原始节点 ID 覆盖几何属性。下面的定义适用于[入门工程](../example/project.json)。
+
+```json
+{
+  "width": 420, "height": 740,
+  "pages": {"home": {"name": {"w": 300}}},
+  "components": {"Go": {"press": {"w": 250}}}
+}
+```
+
+允许覆盖 `x`、`y`、`w`、`h`、`size`、`radius`。组件实例只接受位置。两套布局共享文案、参数、动作和流程，须保留同一组可见节点。直接导出的评审网页使用主画板。成品网页随窗口横竖方向切换布局。
+
 ## 定位节点与复用素材
 
 画板 v1 从 `check` 取得版本。定位文案时先用 `describe(section="search",key="潮水退去以后")`，再用 `describe(section="node",page="program",key="tide.title")` 查看位置、非默认属性、相关流程和源字段 `labelPath`。需要判断全局关系时再读完整清单。

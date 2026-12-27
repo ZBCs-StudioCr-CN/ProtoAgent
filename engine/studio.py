@@ -238,6 +238,10 @@ class Workspace:
                                 {'component.' + kind}, dry_run)
 
     def patch(self, operations, expected, allowed_pages, allowed_nodes, allowed_fields, dry_run=True):
+        candidate, changed, fields = self.edits(operations, allowed_pages, allowed_nodes, allowed_fields)
+        return self._transition(candidate, expected, changed, fields, dry_run)
+
+    def edits(self, operations, allowed_pages, allowed_nodes, allowed_fields):
         if not isinstance(operations, list) or not 1 <= len(operations) <= 100:
             raise ValueError('expected 1..100 operations')
         if set(allowed_pages or []) != {self.page} or not allowed_fields or not allowed_nodes:
@@ -267,7 +271,7 @@ class Workspace:
                 changed.update(users)
                 fields.add(field)
         candidate = jsonpatch.apply_patch(self.raw, operations, in_place=False)
-        return self._transition(candidate, expected, changed, fields, dry_run)
+        return candidate, changed, fields
 
     def restore(self, revision, expected, dry_run=True):
         if revision not in self.index['archived']:

@@ -30,6 +30,29 @@ class StudioTests(unittest.TestCase):
                 self.ws.patch([dict(op='replace',path=path,value='x')], *self.args[1:])
         self.assertEqual(read(self.path)['revision'],self.rev)
 
+    def test_delivery_is_a_single_editable_snapshot(self):
+        from zipfile import ZipFile
+        from engine.delivery import deliver
+        def verify(path,raw,compare):
+            self.assertEqual(compare,self.ws.raw)
+            for name in ('index.html','THIRD-PARTY.txt','normal-1440.png','report.json'):
+                (path.parent/name).write_bytes(b'test')
+            return dict(file=str(path.parent/'index.html'),cases=['rename'])
+        with patch('engine.studio.evaluate',verify):
+            result=deliver(self.path,changes=self.ops,expected=self.rev,allowed_pages=['kb'],
+                           allowed_nodes=['title'],allowed_fields=['props.button'])
+        self.assertEqual(result['revision'],self.ws.patch(*self.args)['after'])
+        self.assertEqual(Workspace(self.path).rev,self.rev)
+        with ZipFile(result['bundle']) as archive:
+            self.assertNotIn('report.json',archive.namelist())
+            self.assertIn('THIRD-PARTY.txt',archive.namelist())
+            folder=self.path.parent/'copy'
+            archive.extractall(folder)
+        copy=Workspace(folder/'project.json')
+        self.assertEqual(copy.rev,result['revision'])
+        self.assertEqual(copy.index['archived'],[])
+        self.assertFalse(snapshot(copy.path,self.rev).exists())
+
     def test_global_change(self):
         ops = [dict(op='replace',path='/theme/accent',value='#326757')]
         with self.assertRaises(ValueError):

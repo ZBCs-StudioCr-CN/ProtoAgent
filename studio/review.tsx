@@ -1,8 +1,11 @@
 import React, {useEffect, useMemo, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {Prototype, type Atom, type Screens} from "../engine/Prototype.tsx";
+import {Present} from "./present.tsx";
 import "./review.css";
 
+// esbuild removes the inactive view, including the editing and feedback code.
+declare const PROTO_PRESENT:boolean;
 type Item = Atom & {field?:number};
 type Project = Omit<Screens,"pages"> & {
   pages:Record<string,Item[]>; order:string[]; name:string;
@@ -18,17 +21,19 @@ async function loadProject():Promise<{source:Project;assets:Record<string,string
   return new Response(stream).json();
 }
 const {source,assets}=await loadProject().catch(error=>{
-  document.getElementById("root")!.textContent="无法读取评审文件。请使用新版浏览器打开完整的 HTML 文件。";
+  document.getElementById("root")!.textContent="无法读取文件。请使用新版浏览器打开完整的 HTML 文件。";
   throw error;
 });
-document.title = source.name+" · ProtoAgent 评审";
 const users = new Map<number,{pages:Set<string>;count:number}>();
-for (const p of source.order) for (const a of source.pages[p]) {
-  if (a.field===undefined) continue;
-  const usage=users.get(a.field) ?? {pages:new Set<string>(),count:0};
-  usage.pages.add(p);
-  usage.count++;
-  users.set(a.field,usage);
+if (!PROTO_PRESENT) {
+  document.title = source.name+" · ProtoAgent 评审";
+  for (const p of source.order) for (const a of source.pages[p]) {
+    if (a.field===undefined) continue;
+    const usage=users.get(a.field) ?? {pages:new Set<string>(),count:0};
+    usage.pages.add(p);
+    usage.count++;
+    users.set(a.field,usage);
+  }
 }
 
 function Stage({children,zoom}:{children:React.ReactNode;zoom:boolean}) {
@@ -175,4 +180,6 @@ function Review(){
     </main>
   </>;
 }
-createRoot(document.getElementById("root")!).render(<Review/>);
+createRoot(document.getElementById("root")!).render(
+  PROTO_PRESENT ? <Present source={source} assets={assets}/> : <Review/>
+);
