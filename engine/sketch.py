@@ -6,7 +6,7 @@ from io import BytesIO
 from pathlib import Path
 
 from .export import glyph
-from .model import Graph, atomic, digest, serialize
+from .model import Graph, atomic, digest, label_pointer
 
 
 def uid(name):
@@ -171,7 +171,7 @@ def write_sketch(g, target):
     buf = BytesIO()
     with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED) as archive:
         for name,obj in files.items():
-            archive.writestr(name+'.json',serialize(obj))
+            archive.writestr(name+'.json',json.dumps(obj,ensure_ascii=False,allow_nan=False,separators=(',',':')))
         for name,data in images.items():
             archive.writestr(name,data)
     atomic(target,buf.getvalue())
@@ -371,22 +371,6 @@ def import_board(file, board_id):
     return Graph(raw),issues
 
 
-def label_pointer(g, pid, name):
-    nodes = g.raw['pages'][pid]['nodes']
-    prefix = '/pages/'+pid+'/nodes/'
-    args = {}
-    for ident in name.split('.'):
-        path = prefix+ident
-        raw = nodes[ident]
-        if 'use' not in raw:
-            value = raw.get('label','')
-            return args.get(value[1:]) if value.startswith('$') else path+'/label'
-        args = {k:args.get(v[1:]) if isinstance(v,str) and v.startswith('$') else path+'/args/'+k
-                for k,v in raw.get('args',{}).items()}
-        prefix = '/components/'+raw['use']+'/nodes/'
-        nodes = g.raw['components'][raw['use']]['nodes']
-
-
 def text_patch(g, file):
     """Propose only text changes, resolving IDs against the trusted project."""
     data = pages(file)
@@ -410,7 +394,9 @@ def text_patch(g, file):
                 raise ValueError('missing text: '+pid+'/'+name)
             value = actual.pop(key)
             pointer = label_pointer(g,pid,name)
-            if not a.label and value == label_of(a):
+            if not pointer and value!=label_of(a):
+                raise ValueError('unresolved label: '+name)
+            if not pointer or (not a.label and value == label_of(a)):
                 continue
             if pointer in seen and seen[pointer]!=value:
                 raise ValueError('conflicting edits to shared text: '+pointer)
@@ -427,6 +413,5 @@ def text_patch(g, file):
         ops.extend([dict(op='test',path=pointer,value=old),dict(op='replace',path=pointer,value=value)])
     if not ops:
         return dict(expected=g.rev,operations=[],affected=[])
-    import jsonpatch
-    candidate = Graph(jsonpatch.apply_patch(g.raw,ops))
+    candidate = g.patched(ops)
     return dict(expected=g.rev,operations=ops,affected=g.diff(candidate)['affected'])

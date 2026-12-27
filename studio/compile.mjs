@@ -5,8 +5,20 @@ import { validateProject, catalogEntries, customComponent, componentDefinitions 
 
 const [mode, folder] = process.argv.slice(2);
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
-const data = mode === "component" ? null : validateProject(input);
-if (mode === "component") {
+const data = ["component","components"].includes(mode) ? null : validateProject(input);
+if (mode === "components") {
+  const items = input.map((value) => {
+    const parsed = customComponent.safeParse(value);
+    if (!parsed.success) return null;
+    try {
+      componentDefinitions([parsed.data]);
+      return parsed.data;
+    } catch {
+      return null;
+    }
+  });
+  console.log(JSON.stringify(items));
+} else if (mode === "component") {
   const component = customComponent.parse(input);
   componentDefinitions([component]);
   console.log(JSON.stringify(component));

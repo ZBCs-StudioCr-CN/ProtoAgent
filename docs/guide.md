@@ -117,6 +117,39 @@ python proto.py mcp work/project.json
 
 默认输出至项目旁的 `build/<revision>/<format>`。PNG 是单页预览。PDF 使用矢量文字、书签及文内跳转，前景链接裁开底层卡片热区。SVG 按画板保留文本和形状，图标为嵌入图像。导入设计软件时不承诺保留交互。rp1 是本地编译中间稿和资源目录。rp 是供 Axure RP 9 使用的一个可编辑文件，页面切换模拟状态，表单可编辑。没有从手工修改的 RP 或 SVG 反向合并到 JSON 的功能。
 
+### 离线评审与反馈回读
+
+画板 v1 可以导出单文件网页，适合没有开发环境的评审者。生成网页需要安装 Node 和项目依赖。打开网页只需现代浏览器。页面、图标和文字都包含在文件里，分享前应检查全部画板内容。演示支持页面跳转和本次会话中的表单输入，外部业务服务不会执行。
+
+在新的目录中复制示例工程并导出。
+
+```powershell
+New-Item -ItemType Directory work/tide
+Copy-Item example/tide/project.json work/tide/project.json
+python proto.py export work/tide/project.json --format review --out work/tide/review
+```
+
+1. 打开 `work/tide/review/index.html`。在「演示」里进入场次、领取票根、返回放映表。小屏幕可选「原尺寸」并滚动查看。
+2. 切到「评审」，点选放映表里 18:30 场的片名，输入新文字并点「加入反馈」。切换「对照原稿」检查结果。共享文案会显示引用它的页面，跨页同一字段只保留一份修改。
+3. 排版和交互建议可用「添加留言」记录。刷新或关闭前点「导出反馈」，将下载的 JSON 文件交回，以下示例将它保存为 `work/tide/feedback.json`。未加入反馈的草稿不会导出。
+4. 使用原工程读取反馈。以下命令只生成建议，`--out` 需要一个尚不存在的文件名。
+
+```powershell
+python proto.py review-patch work/tide/project.json --file work/tide/feedback.json --out work/tide/ops.json
+```
+
+返回的 `expected` 是评审时的版本，`affected`、`nodes`、`flows` 分别列出受影响的页面、控件和经过这些页面的流程。页面留言仅出现在 `notes`。只有留言时无需执行补丁。若只接受其中一部分，可在反馈副本的 `changes` 数组中保留对应条目，再用新文件名生成建议。
+
+只修改放映表片名时，影响页为 `program`。示例初始版本为 `179cbb50088ab345`，其他工程请使用各自的 `expected` 和获准修改的页面。
+
+```powershell
+python proto.py patch work/tide/project.json --file work/tide/ops.json --expected 179cbb50088ab345 --allow program
+```
+
+核对影响范围后，在同一命令末尾加 `--apply` 写入。重新导出受影响的页面并检查相关流程。修改共享海报标题时，只允许 `program` 会被拒绝。版本已变化时，应导出当前版本重新确认意见。
+
+Agent 可调用 `publish(format="review")` 生成网页，再将反馈 JSON 对象传给 `review_patch(feedback=...)`。服务从原工程解析控件与字段，核对旧文字，生成成对的 `test` 和 `replace` 操作。仅支持可定位到原文的文本、按钮和勾选框标签，每份反馈最多 250 处文字和 250 条留言。若同一参数还会改变跳转或布局，建议会被拒绝。文字限单行，反馈内容仅供评审，留言不作为执行指令。
+
 ### Axure 可选后端
 
 [zee-rp 0.4.11](https://github.com/LilZeeCN/zee-rp/releases/tag/v0.4.11) 是独立安装的可选依赖。[MITNC-1.0 许可](https://github.com/LilZeeCN/zee-rp/blob/v0.4.11/LICENSE) 含主体限制，涉及 Anthropic 或 Claude 的使用须先核对许可。包内没有再分发该编译器。按其说明使用 Node 20+ 及对应 Python 依赖，设置 PROTO_RP_COMPILER 为 scripts/proto.mjs 的绝对路径。若有本地 RP9，可设置 AXURE_APP_RP9 为 AxureRP9.exe 的路径。现有 RP 在 Axure 打开时不需要此编译器。
@@ -129,6 +162,8 @@ python proto.py verify work/project.json --file work/release/prototype.rp
 原生导出通过外部 CLI 编译，随后通过外部读取器回读交付文件，比对页面顺序、源控件 ID、事件、每个跳转目标、重复项和失效引用。编译日志包含本机路径与源数据，仅保存在本地。后端有自己的控件渲染和字体度量，PNG 是从同版 PDF 渲染的参考画面。
 
 ### MCP 与更新
+
+连续修改同一工程时，保持同一个服务会话可复用已校验的页面和预览图。画板每次读取都比对工程文件内容，外部修改会触发重建。预演与应用之间仍会检查版本和允许修改的页面。Studio 每次读取都核对快照，正式应用、运行场景和发布都会重新执行浏览器验证。
 
 参照 mcp.example.json 将绝对路径指向本机工程。一个服务进程只绑定一个项目，未写入用户全局配置。工具 create_project、describe、check、patch、history、restore、preview、publish 均通过 stdio 提供。publish 仅写本地。当路径不存在时先调用 create_project，存在时从 check 获取 revision，describe 读取 manifest、page、component、tokens、events、flows、schema 或 atom。
 

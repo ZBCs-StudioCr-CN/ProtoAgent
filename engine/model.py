@@ -1,11 +1,14 @@
 """Validated, data-only component graphs. No application code evaluated here."""
 from __future__ import annotations
 from typing import Literal,Annotated
-import hashlib,json,io,os,re,tempfile
+import hashlib,json,os,re,tempfile
 from pathlib import Path
 from copy import deepcopy
 from pydantic import BaseModel,ConfigDict,Field,StringConstraints,model_validator
 import jsonpatch
+
+ICONS = Path(__file__).resolve().parents[1] / 'icons'
+LOCAL_EDIT = re.compile(r'/(pages|components)/([a-zA-Z][a-zA-Z0-9_]{0,59})(?:/|$)')
 
 Key=Annotated[str,StringConstraints(pattern=r'^[a-zA-Z][a-zA-Z0-9_]{0,59}$')]
 Color=Annotated[str,StringConstraints(pattern=r'^#[a-fA-F0-9]{6}$')]
@@ -30,7 +33,7 @@ class Atom(Strict):
     icon:str|None=Field(default=None,pattern=r'^[a-z0-9-]+$')
     overlay:bool=False
     checked:bool=False
-    options:list[str]=[]
+    options:list[str]=Field(default_factory=list,json_schema_extra={'default': []})
     hint:str=''
     bind:Key|None=None
     event:Key|None=None
@@ -74,39 +77,97 @@ def atomic(path,data):
 def dump(p,o):atomic(p,serialize(o))
 
 class Graph:
-    def __init__(self,raw):
-        self.raw=raw;self.model=m=Project.model_validate(raw);self.rev=digest(raw)
-        self.layers={};self.users={k:set() for k in m.components};self.edges={};self.hashes={}
+    """A validated snapshot. Treat source data and expanded pages as read-only."""
+
+    def __init__(self,raw,*,_previous=None,_dirty=None):
+        self.raw=raw
+        validation_input=raw
+        if _previous is not None:
+            # Pydantic can reuse the already validated pages outside this edit.
+            validation_input={**raw,'pages':{
+                k:page if k in _dirty else _previous.model.pages[k]
+                for k,page in raw['pages'].items()}}
+        self.model=m=Project.model_validate(validation_input)
+        self.rev=digest(raw)
+        self.layers={}
+        self.users={k:set() for k in m.components}
+        self.edges={}
+        self._params={k:set(c.params) for k,c in m.components.items()}
+        self._components={}
+        self._icons={}
+        self.icon_names=set()
+        self._fingerprints={}
+        self._link_counts={}
         self.order=[m.start]+[k for k in m.pages if k!=m.start]
         if m.start not in m.pages:raise ValueError('missing start')
         if len(set(p.title for p in m.pages.values()))!=len(m.pages):raise ValueError('duplicate page title')
+        incoming={k:set() for k in m.pages}
         for key,p in m.pages.items():
-            self.layers[key]={};self.expand(key,p.nodes,{},0,0,(),())
-            if not self.layers[key]:raise ValueError(f'empty page {key}')
-            self.edges[key]={a.to for a in self.layers[key].values() if a.to}
+            if _previous is not None and key not in _dirty:
+                self.layers[key]=_previous.layers[key]
+                self.edges[key]=_previous.edges[key]
+                self._components[key]=_previous._components[key]
+                self._icons[key]=_previous._icons[key]
+                self._link_counts[key]=_previous._link_counts[key]
+                if key in _previous._fingerprints:
+                    self._fingerprints[key]=_previous._fingerprints[key]
+                for icon in self._icons[key]:
+                    self._check_icon(icon)
+            else:
+                self.layers[key]={}
+                self._components[key]=set()
+                self._icons[key]=set()
+                self.expand(key,p.nodes,{},0,0,(),())
+                if not self.layers[key]:raise ValueError(f'empty page {key}')
+                links=[a.to for a in self.layers[key].values() if a.to]
+                self._link_counts[key]=len(links)
+                self.edges[key]=set(links)
+            for kind in self._components[key]:
+                self.users[kind].add(key)
             bad=self.edges[key]-m.pages.keys()
             if bad:raise ValueError(f'{key}: dangling destinations {bad}')
-            self.hashes[key]=digest([m.width,m.height,p.title,[(k,v.model_dump(),m.events.get(v.event)) for k,v in self.layers[key].items()]])
+            for dest in self.edges[key]:
+                incoming[dest].add(key)
+        self._widgets=sum(map(len,self.layers.values()))
+        self._links=sum(self._link_counts.values())
         def visit(edges):
             seen={m.start};todo=[m.start]
             while todo:
                 for j in edges[todo.pop()]-seen:seen.add(j);todo.append(j)
             return set(m.pages)-seen
         orphan=visit(self.edges)
-        stuck=visit({k:{i for i,targets in self.edges.items() if k in targets} for k in m.pages})
+        stuck=visit(incoming)
         if orphan or stuck:raise ValueError(f'unreachable={sorted(orphan)} no_return={sorted(stuck)}')
         for name,path in m.flows.items():
             if len(path)<2:raise ValueError('empty path '+name)
             for a,b in zip(path,path[1:]):
                 if b not in self.edges.get(a,set()):raise ValueError(f'broken flow {name}: {a} -> {b}')
 
+    def _check_icon(self,name):
+        if name not in self.icon_names:
+            if not (ICONS/(name+'.png')).is_file():
+                raise ValueError('unknown icon '+name)
+            self.icon_names.add(name)
+
+    def fingerprint(self,key):
+        if key not in self._fingerprints:
+            m=self.model
+            self._fingerprints[key]=digest([m.width,m.height,m.pages[key].title,[
+                (k,v.model_dump(),m.events.get(v.event)) for k,v in self.layers[key].items()]])
+        return self._fingerprints[key]
+
+    @property
+    def hashes(self):
+        return {key:self.fingerprint(key) for key in self.layers}
+
     def expand(self,key,nodes,props,x,y,path,stack):
         m=self.model
         def resolve(v):
-            if isinstance(v,str) and v.startswith('$'):return props[v[1:]]
-            if isinstance(v,str) and v.startswith('~'):return m.tokens[v[1:]]
-            if isinstance(v,dict):return {n:resolve(a) for n,a in v.items()}
-            if isinstance(v,list):return [resolve(i) for i in v]
+            if type(v) is str:
+                if v.startswith('$'):return props[v[1:]]
+                if v.startswith('~'):return m.tokens[v[1:]]
+            elif type(v) is dict:return {n:resolve(a) for n,a in v.items()}
+            elif type(v) is list:return [resolve(i) for i in v]
             return v
         for ident,raw in nodes.items():
             sid=path+(ident,);name='.'.join(sid)
@@ -117,8 +178,8 @@ class Graph:
                     if target in stack or len(stack)>=16:raise ValueError('component recursion')
                     if set(n)-{'use','x','y','args'}:raise ValueError('unknown component field')
                     b=m.components[target];args=n.get('args',{})
-                    if set(args)!=set(b.params):raise ValueError('incorrect arguments for '+target)
-                    self.users[target].add(key)
+                    if set(args)!=self._params[target]:raise ValueError('incorrect arguments for '+target)
+                    self._components[key].add(target)
                     self.expand(key,b.nodes,args,x+n.get('x',0),y+n.get('y',0),sid,stack+(target,))
                 else:
                     n['x']+=x;n['y']+=y
@@ -126,7 +187,9 @@ class Graph:
                     if a.x<0 or a.y<0 or a.x+a.w>m.width or a.y+a.h>m.height:raise ValueError(f'outside artboard {n}')
                     if a.event and a.event not in m.events:raise ValueError('unregistered action '+a.event)
                     if len(self.layers[key])>4000:raise ValueError('page too complex')
-                    if a.kind=='icon' and not (Path(__file__).resolve().parents[1]/'icons'/(a.icon+'.png')).is_file():raise ValueError('unknown icon '+a.icon)
+                    if a.kind=='icon':
+                        self._check_icon(a.icon)
+                        self._icons[key].add(a.icon)
                     if a.overlay:
                         if a.kind!='rect' or not a.fill:raise ValueError('overlay must be opaque rect')
                         # Prune covered labels and form controls behind the popover. Keeps all exporters in sync.
@@ -136,28 +199,87 @@ class Graph:
                     self.layers[key][name]=a
             except Exception as ex:raise ValueError(f'{key}/{name}: {ex}') from ex
     def summary(self):
-        return dict(revision=self.rev,pages=len(self.layers),components=len(self.users),widgets=sum(map(len,self.layers.values())),links=sum(bool(a.to) for v in self.layers.values() for a in v.values()),flows=len(self.model.flows))
+        return dict(revision=self.rev,pages=len(self.layers),components=len(self.users),widgets=self._widgets,links=self._links,flows=len(self.model.flows))
     def manifest(self):
-        return dict(**self.summary(),start=self.model.start,componentUsers={k:sorted(v) for k,v in self.users.items()},screens={k:dict(title=p.title,group=p.group,evidence=p.evidence,fingerprint=self.hashes[k],destinations=sorted(self.edges[k])) for k,p in self.model.pages.items()})
+        return dict(**self.summary(),start=self.model.start,componentUsers={k:sorted(v) for k,v in self.users.items()},screens={k:dict(title=p.title,group=p.group,evidence=p.evidence,fingerprint=self.fingerprint(k),destinations=sorted(self.edges[k])) for k,p in self.model.pages.items()})
     def diff(self,b):
-        return dict(before=self.rev,after=b.rev,affected=sorted(k for k in self.hashes.keys()|b.hashes.keys() if self.hashes.get(k)!=b.hashes.get(k)),orderChanged=self.order!=b.order,flowsChanged=self.model.flows!=b.model.flows,startChanged=self.model.start!=b.model.start,eventsChanged=self.model.events!=b.model.events)
+        changed=self.layers.keys()^b.layers.keys()
+        for k in self.layers.keys() & b.layers.keys():
+            if self.layers[k] is not b.layers[k] and self.fingerprint(k)!=b.fingerprint(k):
+                changed.add(k)
+        return dict(before=self.rev,after=b.rev,affected=sorted(changed),orderChanged=self.order!=b.order,flowsChanged=self.model.flows!=b.model.flows,startChanged=self.model.start!=b.model.start,eventsChanged=self.model.events!=b.model.events)
+    def patched(self, ops):
+        """Copy only written subtrees. Global edits use a fresh validation."""
+        if not isinstance(ops,list) or not 1 <= len(ops) <= 500:
+            raise ValueError('expected 1..500 patch operations')
+        if any(not isinstance(op,dict) or op.get('op') not in ('replace','add','remove','test') for op in ops):
+            raise ValueError('invalid patch operation')
+        targets = set()
+        for op in ops:
+            if op['op']=='test':
+                continue
+            match = LOCAL_EDIT.match(op['path'])
+            if not match:
+                return Graph(jsonpatch.apply_patch(self.raw,deepcopy(ops),in_place=False))
+            targets.add(match.groups())
+        raw = self.raw.copy()
+        dirty = set()
+        for section,key in targets:
+            if section not in raw:
+                return Graph(jsonpatch.apply_patch(self.raw,deepcopy(ops),in_place=False))
+            if raw[section] is self.raw[section]:
+                raw[section] = raw[section].copy()
+            if key in raw[section]:
+                raw[section][key] = deepcopy(raw[section][key])
+            if section=='pages':
+                dirty.add(key)
+            else:
+                dirty.update(self.users.get(key,()))
+        changed = jsonpatch.apply_patch(raw,deepcopy(ops),in_place=True)
+        return Graph(changed,_previous=self,_dirty=dirty)
+
     def dev(self):
         return dict(version=1,width=self.model.width,height=self.model.height,start=self.model.start,events=self.model.events,flows=self.model.flows,pages={k:[{'id':i,**a.model_dump(exclude_none=True)} for i,a in self.layers[k].items()] for k in self.order})
 
-def update(path,ops,expected,allow=None,dry=False):
+def label_pointer(g, pid, name):
+    """Resolve an expanded label through nested component arguments to the source."""
+    nodes = g.raw['pages'][pid]['nodes']
+    prefix = '/pages/'+pid+'/nodes/'
+    args = {}
+    for ident in name.split('.'):
+        path = prefix+ident
+        raw = nodes[ident]
+        if 'use' not in raw:
+            value = raw.get('label','')
+            return args.get(value[1:]) if value.startswith('$') else path+'/label'
+        if raw['use'] not in g.raw['components']:
+            # A dynamically selected component has no static source binding.
+            return None
+        args = {k:args.get(v[1:]) if isinstance(v,str) and v.startswith('$') else path+'/args/'+k
+                for k,v in raw.get('args',{}).items()}
+        prefix = '/components/'+raw['use']+'/nodes/'
+        nodes = g.raw['components'][raw['use']]['nodes']
+
+
+def update(path,ops,expected,allow=None,dry=False,*,session=None):
     path=Path(path);lock=path.with_suffix('.lock')
+    if session is not None and session.path != path:
+        raise ValueError('session belongs to another project')
     with lock.open('x') as f:
         try:
-            g=Graph(read(path))
+            g=session() if session else Graph(read(path))
             if g.rev!=expected:raise ValueError('revision conflict')
-            if not isinstance(ops,list) or not ops or len(ops)>500:raise ValueError('expected 1..500 patch operations')
-            if any(x.get('op') not in ('replace','add','remove','test') for x in ops):raise ValueError('invalid patch operation')
-            after=Graph(jsonpatch.apply_patch(g.raw,ops,in_place=False));diff=g.diff(after)
+            after=session.candidate(g,ops) if session else g.patched(ops)
+            diff=g.diff(after)
             if allow is not None and not set(diff['affected'])<=set(allow):raise ValueError(f'unexpected change {diff}')
             if allow is not None and (diff['startChanged'] or (diff['orderChanged'] and g.layers.keys()==after.layers.keys())):raise ValueError('global navigation change outside scoped patch')
             if not dry and g.rev!=after.rev:
                 history=path.parent/'.history'
-                dump(history/(g.rev+'.json'),g.raw);dump(path,after.raw)
+                dump(history/(g.rev+'.json'),g.raw)
+                source=serialize(after.raw).encode('utf-8')
+                atomic(path,source)
+                if session:
+                    session.adopt(source,after)
             return diff
         finally:
             f.close();lock.unlink(missing_ok=True)

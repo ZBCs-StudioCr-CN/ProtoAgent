@@ -1,11 +1,15 @@
 """Editable text and shapes per artboard. SVG keeps route IDs as data, without scripts."""
 import base64
+from functools import lru_cache
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from .export import glyph,fit
 from .model import atomic
 
 def svg(g,folder,only=None):
+    @lru_cache(maxsize=256)
+    def image(name,color):
+        return base64.b64encode(glyph(name,color)).decode()
     if only and only not in g.layers:raise ValueError('unknown page')
     for k in [only] if only else g.order:
         root=ET.Element('svg',xmlns='http://www.w3.org/2000/svg',width=str(g.model.width),height=str(g.model.height),viewBox=f'0 0 {g.model.width} {g.model.height}')
@@ -23,7 +27,7 @@ def svg(g,folder,only=None):
                 if a.checked:ET.SubElement(node,'path',d=f'M3 {a.h/2} l3 3 5 -6',stroke='white',fill='none')
             if a.kind in ('icon','select'):
                 ico=a.kind=='icon'
-                b64=base64.b64encode(glyph(a.icon if ico else 'chevron-down',a.color)).decode()
+                b64=image(a.icon if ico else 'chevron-down',a.color)
                 ET.SubElement(node,'image',{'x':'0' if ico else str(a.w-24),'y':'0' if ico else str(a.h/2-7),'width':w if ico else '14','height':h if ico else '14','{http://www.w3.org/1999/xlink}href':'data:image/png;base64,'+b64})
             label,size=fit(a)
             if label:

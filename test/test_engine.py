@@ -12,6 +12,65 @@ class Tests(unittest.TestCase):
         self.rev=init(self.p)['revision']
     def test_init_no_overwrite(self):
         with self.assertRaises(FileExistsError):init(self.p)
+    def test_incremental_validation(self):
+        import jsonpatch
+        g=Graph(read(self.p))
+        for path,value in [('/pages/home/nodes/name/label','课程'),('/components/Go/nodes/press/size',18),
+                           ('/tokens/accent','#101010'),('/pages/home/title','课程中心')]:
+            ops=[dict(op='add',path=path,value=value)]
+            full=Graph(jsonpatch.apply_patch(g.raw,ops))
+            candidate=g.patched(ops)
+            self.assertEqual(full.manifest(),candidate.manifest())
+            self.assertEqual(g.diff(full),g.diff(candidate))
+            self.assertEqual(full.dev(),candidate.dev())
+            self.assertEqual(g.raw,read(self.p))
+        with self.assertRaises(ValueError):
+            g.patched([dict(op='remove',path='/pages/details')])
+
+    def test_session_scope_and_external_rewrite(self):
+        from engine.session import ArtboardSession
+        import os
+        session=ArtboardSession(self.p)
+        g=session()
+        ops=[dict(op='replace',path='/pages/home/nodes/name/label',value='课程')]
+        update(self.p,ops,g.rev,['home'],dry=True,session=session)
+        with self.assertRaisesRegex(ValueError,'unexpected change'):
+            update(self.p,ops,g.rev,['details'],session=session)
+        stat=self.p.stat()
+        self.p.write_bytes(self.p.read_bytes().replace('知识库'.encode(),'资料库'.encode()))
+        os.utime(self.p,ns=(stat.st_atime_ns,stat.st_mtime_ns))
+        self.assertEqual(session().layers['home']['name'].label,'资料库')
+        with self.assertRaisesRegex(ValueError,'revision conflict'):
+            update(self.p,ops,g.rev,['home'],session=session)
+
+    def test_review_shared_text(self):
+        from engine.review import proposal
+        g=Graph(read(ROOT/'example/tide/project.json'))
+        change=dict(page='program',node='poster.title',before='海岸线以南',after='海岸线以北')
+        data=dict(kind='protoagent.review/1',revision=g.rev,changes=[change],notes=[])
+        r=proposal(g,data)
+        self.assertEqual(r['affected'],sorted(g.order))
+        self.assertEqual(len(r['nodes']),7)
+        self.assertEqual(r['operations'][1]['path'],'/components/Poster/nodes/title/label')
+        for bad in [dict(revision='old'),dict(changes=[change,dict(change,page='letter')]),
+                    dict(changes=[dict(change,before='其他')]),dict(changes=[dict(change,after='$title')]),
+                    dict(changes=[dict(change,path='/tokens/ink')]),dict(notes=[dict(page='bad',body='修改')])]:
+            with self.assertRaises(ValueError):
+                proposal(g,{**data,**bad})
+        self.assertEqual(proposal(g,{**data,'changes':[]})['operations'],[])
+
+    def test_session_preview_follows_page(self):
+        from engine import export as renderer
+        from engine.session import ArtboardSession
+        from unittest.mock import patch
+        session=ArtboardSession(self.p)
+        with patch.object(renderer,'render_png',side_effect=[b'home',b'new']) as draw:
+            self.assertEqual(session.preview('home',renderer),b'home')
+            for page,text,expected in [('details','改详情',b'home'),('home','改首页',b'new')]:
+                ops=[dict(op='replace',path='/pages/'+page+'/title',value=text)]
+                update(self.p,ops,session().rev,[page],session=session)
+                self.assertEqual(session.preview('home',renderer),expected)
+            self.assertEqual(draw.call_count,2)
     def test_changes(self):
         ops=[dict(op="replace",path="/tokens/accent",value="#000000")]
         self.assertEqual(update(self.p,ops,self.rev,dry=True)['affected'],['details','home'])
@@ -44,13 +103,18 @@ class Tests(unittest.TestCase):
             async with ClientSession(reader,writer) as sess:
                 await sess.initialize()
                 self.assertEqual({t.name for t in (await sess.list_tools()).tools},set(
-                    'create_project describe check history patch restore preview publish sketch_inspect sketch_import sketch_text_patch'.split()))
+                    'create_project describe check history patch restore preview publish sketch_inspect sketch_import sketch_text_patch review_patch'.split()))
                 async def call(tool,**args):
                     r=await sess.call_tool(tool,args)
                     self.assertFalse(r.isError,str(r.content)[:180])
                     return r
                 self.assertEqual((await call('create_project')).structuredContent['revision'],self.rev)
                 await call('describe',section='page',key='home')
+                feedback=dict(kind='protoagent.review/1',revision=self.rev,notes=[],
+                              changes=[dict(page='home',node='open.press',before='进入详情',after='查看详情')])
+                proposal=(await call('review_patch',feedback=feedback)).structuredContent
+                self.assertEqual(proposal['affected'],['home'])
+                self.assertEqual(proposal['operations'][0]['path'],'/pages/home/nodes/open/args/caption')
                 kw=dict(operations=[dict(op='replace',path='/pages/home/nodes/name/label',value='课程资源')],expected=self.rev,allowed_pages=['home'])
                 self.assertEqual((await call('patch',**kw)).structuredContent['affected'],['home'])
                 self.assertEqual((await call('check')).structuredContent['revision'],self.rev)

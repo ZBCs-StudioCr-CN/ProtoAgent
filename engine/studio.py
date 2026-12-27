@@ -1,6 +1,7 @@
 """Versioned multi-file workspaces for the bundled ProtoAgent Studio catalog."""
 from pathlib import Path
 from contextlib import contextmanager
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -32,21 +33,41 @@ def catalog_lock():
     return {name: checksum(ROOT / name) for name in ('package-lock.json', 'studio/catalog.mts')}
 
 
-def compatible_lock(raw):
-    old = dict(catalog_lock(), **{'studio/catalog.mts': PREVIOUS_CATALOG})
-    return raw['lock'] == catalog_lock() or (not raw.get('custom') and raw['lock'] == old)
+def compatible_lock(raw, current):
+    old = {**current, 'studio/catalog.mts': PREVIOUS_CATALOG}
+    return raw['lock'] == current or (not raw.get('custom') and raw['lock'] == old)
 
 
 def component_library():
     return Path(os.environ.get('PROTO_COMPONENT_LIBRARY', str(Path.home() / '.protoagent' / 'components'))).expanduser().resolve()
 
 
-def validate_component(data):
-    result = subprocess.run(['node', 'studio/compile.mjs', 'component'], cwd=ROOT,
-                            input=serialize(data), encoding='utf-8', capture_output=True, timeout=30)
+def _run_compiler(mode, payload, folder=None):
+    command = ['node', 'studio/compile.mjs', mode]
+    if folder is not None:
+        command.append(str(folder.resolve()))
+    result = subprocess.run(command, cwd=ROOT, input=payload, encoding='utf-8',
+                            capture_output=True, timeout=30 if mode=='component' else 120)
     if result.returncode:
         raise ValueError(result.stderr[:1600])
-    return json.loads(result.stdout)
+    return result.stdout
+
+
+@lru_cache(maxsize=24)
+def _cached_validation(mode, payload, validator):
+    # Keep only immutable output. Exceptions and build artifacts are never cached.
+    return _run_compiler(mode, payload)
+
+
+def _validate(mode, payload, lock):
+    if len(payload) > 512 * 1024:
+        return json.loads(_run_compiler(mode, payload))
+    validator = (lock['package-lock.json'], lock['studio/catalog.mts'], checksum(STUDIO / 'compile.mjs'))
+    return json.loads(_cached_validation(mode, payload, validator))
+
+
+def validate_component(data):
+    return _validate('component', serialize(data), catalog_lock())
 
 
 def import_component(file):
@@ -64,31 +85,38 @@ def import_component(file):
 
 
 def list_components(query=''):
-    library = component_library()
+    files = sorted(component_library().glob('*/*.json'))
+    lock = catalog_lock()
+    needle = query.casefold()
     matches = []
-    for file in sorted(library.glob('*/*.json')):
-        try:
-            component = validate_component(read(file))
-            if file.parent.name != component['type'] or file.stem != component['version']:
+    # Validate independent library entries in bounded batches. A corrupt file must
+    # not suppress valid siblings, even when JSON decoding fails before Node.
+    for start in range(0, len(files), 256):
+        batch = []
+        for file in files[start:start+256]:
+            try:
+                data = read(file)
+                if not isinstance(data, dict) or (file.parent.name, file.stem) != (data.get('type'), data.get('version')):
+                    continue
+                batch.append(json.dumps(data, allow_nan=False, separators=(',', ':')))
+            except (ValueError, OSError, RecursionError):
                 continue
-            if query.casefold() in json.dumps(component, ensure_ascii=False).casefold():
+        if not batch:
+            continue
+        for component in _validate('components', '['+','.join(batch)+']', lock):
+            if component and (not needle or needle in json.dumps(component, ensure_ascii=False).casefold()):
                 matches.append({'type': component['type'], 'version': component['version'],
                                 'description': component['description']})
-        except (ValueError, OSError, json.JSONDecodeError):
-            continue
     return {'matches': matches}
 
 
-def compiler(raw, folder=None):
+def compiler(raw, folder=None, *, lock=None):
     data = {k:v for k,v in raw.items() if k != 'lock'}
-    args = ['node', 'studio/compile.mjs']
-    args += ['build', str(folder.resolve())] if folder else ['check']
-    result = subprocess.run(args, cwd=ROOT, input=serialize(data), encoding='utf-8',
-                            capture_output=True, timeout=120)
-    if result.returncode:
-        raise ValueError(result.stderr[:1600])
-    if not folder:
-        return json.loads(result.stdout)
+    payload = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+    if folder is not None:
+        _run_compiler('build', payload, folder)
+    else:
+        return _validate('check', payload, lock or catalog_lock())
 
 
 def snapshot(path, rev):
@@ -147,7 +175,7 @@ def initialize(path, template='library'):
             del elements['detail']
         data['lock'] = catalog_lock()
         data['custom'] = []
-        compiler(data)
+        compiler(data, lock=data['lock'])
         rev = save_snapshot(path, data)
         dump(path, dict(version=2, revision=rev, archived=[]))
     return Workspace(path).summary()
@@ -161,9 +189,10 @@ class Workspace:
             raise ValueError('expected Studio project')
         self.rev = self.index['revision']
         self.raw = load_snapshot(path, self.rev)
-        if not compatible_lock(self.raw):
+        current = catalog_lock()
+        if not compatible_lock(self.raw, current):
             raise ValueError('catalog lock mismatch, restore the matching source and package lock')
-        self.catalog = compiler(self.raw)
+        self.catalog = compiler(self.raw, lock=current)
         self.nodes = self.raw['page']['elements']
         self.page = self.raw['project']['entry']
 
@@ -172,8 +201,9 @@ class Workspace:
                     nodes=len(self.nodes), requirement=self.raw['requirements']['id'])
 
     def search(self, query=''):
-        return dict(matches=[c for c in self.catalog if query.casefold() in
-                    json.dumps(c, ensure_ascii=False).casefold()])
+        needle = query.casefold()
+        return dict(matches=[c for c in self.catalog if not needle or
+                    needle in json.dumps(c, ensure_ascii=False).casefold()])
 
     def resolve(self, node):
         element = self.nodes[node]
@@ -263,9 +293,10 @@ class Workspace:
     def _transition(self, candidate, expected, nodes, fields, dry_run):
         if self.rev != expected or read(self.path) != self.index:
             raise ValueError('revision conflict')
-        if not compatible_lock(candidate):
+        lock = catalog_lock()
+        if not compatible_lock(candidate, lock):
             raise ValueError('catalog mismatch')
-        compiler(candidate)
+        compiler(candidate, lock=lock)
         rev = revision(candidate)
         report = dict(before=self.rev, after=rev, affected=[self.page] if rev!=self.rev else [],
                       nodes=sorted(nodes), fields=sorted(fields), cases=self.raw['requirements']['cases'],
@@ -288,20 +319,36 @@ class Workspace:
         return report
 
 
-def evaluate(path, raw, compare=None):
+def renderer_lock():
+    return {f.name:checksum(f) for f in sorted(STUDIO.iterdir())
+            if f.suffix in ('.mts','.tsx','.mjs','.css','.py')}
+
+
+def evaluate(path, raw, compare=None, *, images=None):
     from studio.scenarios import verify
     rev = revision(raw)
     base = path.parent / 'build' / rev
     base.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix='review-',dir=base))
     try:
+        renderer = renderer_lock()
+        lock = catalog_lock()
+        if not compatible_lock(raw, lock):
+            raise ValueError('catalog mismatch')
         compiler(raw, output)
         if compare:
             compiler(compare, output / 'before')
         report = verify(output, raw, compare)
-        files = {f.name:checksum(f) for f in output.iterdir() if f.is_file()}
-        renderer = {f.name:checksum(f) for f in STUDIO.iterdir()
-                    if f.suffix in ('.mts','.tsx','.mjs','.css','.py')}
+        if renderer != renderer_lock() or lock != catalog_lock():
+            raise ValueError('renderer changed during verification')
+        files = {}
+        for file in sorted(output.iterdir()):
+            if not file.is_file():
+                continue
+            payload = file.read_bytes()
+            files[file.name] = hashlib.sha256(payload).hexdigest()
+            if images is not None and file.suffix == '.png':
+                images[file.name] = payload
         manifest = dict(revision=rev, lock=raw['lock'], renderer=renderer,
                         artifacts=files, delivery=digest([rev,renderer,files]), **report)
         dump(output / 'report.json', manifest)

@@ -13,13 +13,15 @@ export type Screens = {
 type Values = Record<string, Record<string, boolean|string>>
 export type Action = {page:string; widget:string; action:string; target?:string; values:Values}
 type Props = {
-  model:Screens; start?:string; icons?:string
+  model:Screens; start?:string; page?:string; icons?:string
+  iconData?:Record<string,string>
   onAction?:(a:Action)=>void|false|Promise<void|false>
   onNavigate?:(page:string)=>void
   render?:(page:string,node:Atom,view:React.ReactNode)=>React.ReactNode
 }
-export function Prototype({model, start, icons='./icons/', onAction, onNavigate, render}:Props){
-  const [page,setPage]=React.useState(start??model.start)
+export function Prototype({model, start, page:controlledPage, icons='./icons/', iconData, onAction, onNavigate, render}:Props){
+  const [current,setPage]=React.useState(start??model.start)
+  const page=controlledPage??current
   const [values,set]=React.useState<Values>({})
   const [error,setError]=React.useState('')
   const busy=React.useRef(false)
@@ -33,7 +35,7 @@ export function Prototype({model, start, icons='./icons/', onAction, onNavigate,
         const ok=await onAction({page,widget:a.id,action:model.events[a.event],target:a.to,values})
         if(ok===false) return
       }
-      if(a.to) {setPage(a.to);onNavigate?.(a.to)}
+      if(a.to) {if(controlledPage===undefined)setPage(a.to);onNavigate?.(a.to)}
     } catch {setError('操作没有完成，请重试。')}
     finally{busy.current=false}
   }
@@ -54,7 +56,7 @@ export function Prototype({model, start, icons='./icons/', onAction, onNavigate,
     if(a.kind==='select') return <select {...props} style={{...style,paddingInline:8}} value={String(value??a.options[0])} onChange={e=>write(e.target.value)}>{a.options.map(o=><option key={o}>{o}</option>)}</select>
     if(a.kind==='check') return <label {...props}><input type="checkbox" style={{margin:'0 8px 0 0'}} checked={Boolean(value??a.checked)} onChange={e=>write(e.target.checked)}/>{a.label}</label>
     if(a.kind==='icon'){
-      const mask='url("'+icons+a.icon+'.png") center / contain no-repeat'
+      const mask='url("'+(iconData?.[a.icon!] ?? icons+a.icon+'.png')+'") center / contain no-repeat'
       Object.assign(style,{background:a.color,mask,WebkitMask:mask})
     }
     return act?<button type="button" {...props} onClick={()=>activate(a)}>{a.label}</button>:<div style={{...style,pointerEvents:'none'}} data-widget={a.id}>{a.label}</div>

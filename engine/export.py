@@ -1,5 +1,5 @@
 from .verify import widget_id, native_compiler
-from .model import Graph,Atom,dump,atomic,digest,serialize
+from .model import atomic
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -9,7 +9,7 @@ from PIL import Image,ImageColor
 from pathlib import Path
 from functools import lru_cache
 from io import BytesIO
-import json,subprocess,os,sys,re,shutil
+import json,subprocess,os
 
 ROOT=Path(__file__).resolve().parents[1]
 @lru_cache(maxsize=256)
@@ -25,17 +25,29 @@ def fonts():
         pdfmetrics.registerFont(TTFont(name,os.getenv('PROTO_FONT_'+name.upper(),str(Path(os.environ.get('WINDIR', 'C:/Windows'))/'Fonts'/file)),subfontIndex=0))
 
 def fit(a):
-    if a.kind in ['icon','rect']:return '',a.size
-    fonts()
+    if a.kind in ('icon','rect'):return '',a.size
     label=a.label or (a.options[0] if a.options else a.hint)
-    font='bold' if a.bold else 'regular'
+    fonts()
+    measure=pdfmetrics.getFont('bold' if a.bold else 'regular').stringWidth
     limit=a.w-({'input':18,'select':36,'check':24,'button':8}.get(a.kind,0))
-    s=a.size
-    while s>max(10,a.size-1) and pdfmetrics.stringWidth(label,font,s)>limit:s-=1
-    if pdfmetrics.stringWidth(label,font,s)>limit:
-        while label and pdfmetrics.stringWidth(label+'…',font,s)>limit:label=label[:-1]
-        label+='…'
-    return label,s
+    # A label can shrink by one point, but never below 10 unless already smaller.
+    small=a.size-1 if a.size>10 else a.size
+    # TTFont advances are nonnegative. Probe prefixes for very long labels so a
+    # narrow control costs only the width of its visible text, not the full input.
+    high=32
+    while high<len(label) and measure(label[:high],small)<=limit:
+        high*=2
+    if high>=len(label):
+        if measure(label,a.size)<=limit:return label,a.size
+        if small!=a.size and measure(label,small)<=limit:return label,small
+        high=len(label)
+    # Match the original single-ellipsis fallback, even for sub-glyph widths.
+    low=0
+    while high-low>1:
+        mid=(low+high)//2
+        if measure(label[:mid]+'…',small)<=limit:low=mid
+        else:high=mid
+    return label[:low]+'…',small
 
 def subtract(r,cover):
     x,y,X,Y=r
@@ -47,22 +59,45 @@ def subtract(r,cover):
 def hitboxes(layers):
     # PDF readers disagree about overlapping link priority. Partition front-to-back.
     covers=[]
-    for a in reversed(list(layers.values())):
+    # Index foreground regions in 64px columns and rows. A set bit is the
+    # insertion index of a region. Intersecting both masks retains only nearby
+    # candidates and iterating low bits first preserves exact clipping order.
+    columns,rows={},{}
+    for a in reversed(layers.values()):
+        if not (a.to or a.fill or a.kind in ('input','check','select','button')):continue
         region=(a.x,a.y,a.x+a.w,a.y+a.h)
+        x,y,right,bottom=region
+        flag=1<<len(covers)
+        xs=ys=0
+        for i in range(x//64,(right-1)//64+1):
+            prev=columns.get(i,0)
+            xs|=prev
+            columns[i]=prev|flag
+        for i in range(y//64,(bottom-1)//64+1):
+            prev=rows.get(i,0)
+            ys|=prev
+            rows[i]=prev|flag
         if a.to:
             fragments=[region]
-            for c in covers:
-                if c[2]<=region[0] or c[3]<=region[1] or c[0]>=region[2] or c[1]>=region[3]:continue
+            nearby=xs&ys
+            while nearby and fragments:
+                first=nearby & -nearby
+                nearby^=first
+                c=covers[first.bit_length()-1]
+                if c[2]<=x or c[3]<=y or c[0]>=right or c[1]>=bottom:continue
                 fragments=[x for r in fragments for x in subtract(r,c)]
             for r in fragments:yield a.to,r
-        if a.to or a.fill or a.kind in ('input','check','select','button'):covers.append(region)
+        covers.append(region)
 
 def pdf(g,out,only=None):
     fonts()
     W,H=g.model.width,g.model.height
-    c=Canvas(str(out),pagesize=(W,H),pageCompression=1,invariant=1)
+    c=Canvas(out if hasattr(out,'write') else str(out),pagesize=(W,H),pageCompression=1,invariant=1)
     c.setTitle(g.model.name);c.setAuthor('ProtoAgent')
     links=0;cuts=[]
+    @lru_cache(maxsize=256)
+    def image(name,color):
+        return ImageReader(BytesIO(glyph(name,color)))
     for k in ([only] if only else g.order):
         p=g.model.pages[k]
         c.bookmarkPage(k);c.addOutlineEntry(p.title,k)
@@ -73,7 +108,7 @@ def pdf(g,out,only=None):
                 if a.stroke:c.setStrokeColor(HexColor(a.stroke))
                 c.setLineWidth(0.8);c.roundRect(x+.4,y+.4,w-.8,h-.8,min(a.radius,w/2,h/2),stroke=int(bool(a.stroke)),fill=int(bool(a.fill)))
             if a.kind=='icon':
-                c.drawImage(ImageReader(BytesIO(glyph(a.icon,a.color))),x,y,w,h,mask='auto')
+                c.drawImage(image(a.icon,a.color),x,y,w,h,mask='auto')
             if a.kind=='check':
                 c.setStrokeColor(HexColor('#6387f6' if a.checked else '#cdd3df'))
                 c.setFillColor(HexColor('#6387f6' if a.checked else '#ffffff'))
@@ -82,7 +117,7 @@ def pdf(g,out,only=None):
                     c.setStrokeColor(HexColor('#ffffff'));c.setLineWidth(1.5)
                     c.lines([(x+3,y+h/2,x+6,y+h/2-3),(x+6,y+h/2-3,x+11,y+h/2+3)])
             if a.kind=='select':
-                c.drawImage(ImageReader(BytesIO(glyph('chevron-down','#788296'))),x+w-24,y+h/2-7,14,14,mask='auto')
+                c.drawImage(image('chevron-down','#788296'),x+w-24,y+h/2-7,14,14,mask='auto')
             label,s=fit(a)
             if label:
                 if label.endswith('…') and not (a.label or a.hint).endswith('…'):cuts.append(k+'/'+id)
@@ -99,12 +134,18 @@ def pdf(g,out,only=None):
     c.save()
     return {'links':links,'ellipsized':cuts}
 
-def shot(g,out,page):
+def render_png(g,page):
     if page not in g.layers:raise ValueError('unknown page')
-    import tempfile
-    with tempfile.TemporaryDirectory() as d:
-        f=Path(d)/'preview.pdf';pdf(g,f,page)
-        subprocess.run(['pdftoppm','-singlefile','-scale-to',str(g.model.width),'-png',str(f),str(out.with_suffix(''))],check=True)
+    data=BytesIO()
+    pdf(g,data,page)
+    image=subprocess.check_output(['pdftoppm','-singlefile','-scale-to',str(g.model.width),'-png','-'],
+                                  input=data.getvalue())
+    if not image.startswith(b'\x89PNG\r\n\x1a\n'):
+        raise ValueError('invalid PNG from pdftoppm')
+    return image
+
+def shot(g,out,page):
+    atomic(out,render_png(g,page))
     return str(out)
 
 def rp1(g,directory):
@@ -113,6 +154,7 @@ def rp1(g,directory):
     def q(v):return json.dumps(v,ensure_ascii=False)
     W,H=g.model.width,g.model.height
     lines=[f'rp/1 target=9 name={q(g.model.name)} domain=web theme=enterprise-light']
+    emitted=set()
     for k in g.order:
         lines+=[f'page #{k} [{W}x{H}] name={q(g.model.pages[k].title)}',f'  box #base_{k} [{W}x{H}] layout=stack fill="#FFFFFF"']
         for name,a in g.layers[k].items():
@@ -122,7 +164,9 @@ def rp1(g,directory):
             values=[typ,'#'+uid,f'[{a.w}x{a.h}]',f'x={a.x}',f'y={a.y}']
             if typ=='image':
                 fn=a.icon+'-'+a.color[1:]+'.png'
-                if not (assets/fn).exists():atomic(assets/fn,glyph(a.icon,a.color))
+                if fn not in emitted:
+                    if not (assets/fn).exists():atomic(assets/fn,glyph(a.icon,a.color))
+                    emitted.add(fn)
                 values+=['src='+q('assets/'+fn)]
             else:
                 if typ=='input':values+=['value='+q(a.label),'placeholder='+q(a.hint)]

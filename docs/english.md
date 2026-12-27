@@ -10,6 +10,8 @@ The [sample project](../example/tide/project.json) covers three screenings acros
 
 ![Tide Cinema screening schedule](media/tide.png)
 
+After setup, run `python proto.py export example/tide/project.json --format review --out work/tide-review`. The resulting `index.html` works offline. Reviewers can navigate the prototype, suggest text changes, see where a shared label appears and download their feedback before closing the page. The agent can call `review_patch` to check the source revision and inspect affected nodes, pages and flows. Applying accepted changes requires a separate scoped patch. Page notes remain comments.
+
 ## Why use a component project
 
 Asking an AI to write one HTML page is a fast way to show an idea. ProtoAgent gives an agent a structured project when the prototype will be revised, tested and handed to someone else.

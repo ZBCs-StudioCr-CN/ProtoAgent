@@ -71,6 +71,8 @@ class StudioTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'already exists'):
                 import_component(conflict_file)
             self.assertEqual(len(list_components('课程')['matches']), 1)
+            dump(Path(library)/'Invalid'/'1.0.0.json',dict(type='Invalid',version='1.0.0'))
+            self.assertEqual(len(list_components()['matches']),1)
             props = read(ROOT / 'example/course-notice-props.json')
             preview = self.ws.use_component('CourseNotice', '1.0.0', 'notice', props, self.rev)
             self.assertEqual(preview['nodes'], ['notice', 'workspace'])
@@ -99,7 +101,8 @@ class StudioTests(unittest.TestCase):
     async def mcp_round_trip(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
-        server = StdioServerParameters(command=sys.executable,args=[str(ROOT/'proto.py'),'mcp',str(self.path)])
+        server = StdioServerParameters(command=sys.executable,args=[str(ROOT/'proto.py'),'mcp',str(self.path)],
+                                       env={'PROTO_COMPONENT_LIBRARY':os.environ['PROTO_COMPONENT_LIBRARY']})
         async with stdio_client(server) as (reader,writer):
             async with ClientSession(reader,writer) as client:
                 await client.initialize()

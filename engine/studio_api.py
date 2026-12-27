@@ -1,6 +1,24 @@
 """Studio entry points, bound to one local workspace."""
 from pathlib import Path
-from .studio import Workspace, evaluate, initialize, read, import_component, list_components
+from .studio import Workspace, evaluate, initialize, read, import_component, list_components, renderer_lock
+
+
+class _Review:
+    """Keep one successful set of immutable screenshots per stdio session."""
+    def __init__(self):
+        self.latest = None
+
+    def render(self, current, *, refresh=False):
+        # Workspace has just reread every snapshot file and verified the revision.
+        # Compare the full payload as well as renderer sources before reusing images.
+        key = (current.rev, current.raw, renderer_lock())
+        cached = self.latest
+        if not refresh and cached and cached[0] == key:
+            return cached[1], cached[2]
+        images = {}
+        result = evaluate(current.path, current.raw, images=images)
+        self.latest = (key, result, images)
+        return result, images
 
 
 def run_cli(args, path):
@@ -40,6 +58,7 @@ def run_cli(args, path):
 def serve(path):
     from mcp.server.fastmcp import FastMCP, Image
     api = FastMCP('ProtoAgent Studio')
+    review = _Review()
 
     @api.tool()
     def check() -> dict[str,object]:
@@ -98,7 +117,7 @@ def serve(path):
     @api.tool()
     def run_scenarios() -> dict[str,object]:
         """Exercise offline acceptance journeys and render the three review states."""
-        return evaluate(path,Workspace(path).raw)
+        return review.render(Workspace(path), refresh=True)[0]
 
     @api.tool()
     def preview(page:str, state:str='normal', width:int=1440) -> Image:
@@ -106,14 +125,14 @@ def serve(path):
         current = Workspace(path)
         if page != current.page or state not in ('normal','empty','duplicate') or width not in (1440,1280,768):
             raise ValueError('unknown preview')
-        folder = Path(evaluate(path,current.raw)['file']).parent
-        return Image(data=(folder / f'{state}-{width}.png').read_bytes(),format='png')
+        images = review.render(current)[1]
+        return Image(data=images[f'{state}-{width}.png'],format='png')
 
     @api.tool()
     def publish(format:str='web') -> dict[str,object]:
         """Validate and deliver a local offline web package. No external publish."""
         if format!='web':
             raise ValueError('Studio currently supports web')
-        return evaluate(path,Workspace(path).raw)
+        return review.render(Workspace(path), refresh=True)[0]
 
     api.run(transport='stdio')
