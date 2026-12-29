@@ -1,26 +1,20 @@
 """ProtoAgent CLI / stdio MCP. Tools are scoped to a single local project."""
 from pathlib import Path
 import json,sys,argparse
-from engine.model import ROOT,Graph,Project,Atom,read,update,digest
-from engine.verify import verify_native
+from engine.model import ROOT,Graph,Project,Atom,read,update,digest,serialize
+from engine.handoff import read_spec
 from engine.session import ArtboardSession
-from engine.materials import catalog,place
+from engine.materials import catalog,place,import_block,ComponentFile
 from engine.delivery import export, deliver as build_delivery, FORMATS
 
-def init(p):
+def init(p,spec=None):
+    from engine.export import checkpoint
+    graph = Graph(spec if spec is not None else read(ROOT/'example/project.json'))
     p.parent.mkdir(parents=True,exist_ok=True)
-    with p.open('xb') as f:f.write((ROOT/'example/project.json').read_bytes())
-    return Graph(read(p)).summary()
-
-def sketch_draft(p,file,board,apply=False):
-    from engine.sketch import import_board
-    if p.exists():raise FileExistsError('choose a new project path')
-    graph,issues=import_board(file,board)
-    if apply:
-        p.parent.mkdir(parents=True,exist_ok=True)
-        with p.open('x',encoding='utf-8') as stream:
-            json.dump(graph.raw,stream,ensure_ascii=False,indent=2)
-    return dict(**graph.summary(),dry_run=not apply,issues=issues)
+    if p.exists():raise FileExistsError(p)
+    images = checkpoint(p,graph)
+    with p.open('xb') as f:f.write(serialize(graph.raw).encode('utf8'))
+    return dict(**graph.summary(), screenshots=images)
 
 def serve(p):
     from mcp.server.fastmcp import FastMCP, Image
@@ -28,38 +22,33 @@ def serve(p):
     api=FastMCP('ProtoAgent')
     now=ArtboardSession(p)
     @api.tool()
-    def sketch_inspect(file:str)->dict[str,object]:
-        """List Sketch artboards, dimensions, layer counts, common colors, fonts and repeated group names."""
-        from engine.sketch import inspect_sketch
-        return inspect_sketch(file)
-    @api.tool()
-    def sketch_import(file:str,board:str,dry_run:bool=True)->dict[str,object]:
-        """Import one Sketch artboard into a new project. Review omitted layers first."""
-        return sketch_draft(p,file,board,not dry_run)
-    @api.tool()
-    def sketch_text_patch(file:str)->dict[str,object]:
-        """Propose text edits from our Sketch export. Review and use patch to commit."""
-        from engine.sketch import text_patch
-        return text_patch(now(),file)
-    @api.tool()
-    def create_project()->dict[str,object]:
-        """Initialize an empty workspace with a working two-screen project. Never overwrites."""
-        return init(p)
+    def create_project(spec:dict|None=None,handoff:str|None=None)->dict[str,object]:
+        """Use the agent's complete v1 JSON spec, a v1 AI handoff ZIP or a two-screen starter. Returns PNG paths. Never overwrites."""
+        if handoff and spec is not None:
+            raise ValueError('provide one source')
+        return init(p,read_spec(handoff) if handoff else spec)
     @api.tool()
     def describe(section:str='manifest',key:str='',page:str='',limit:int=12,offset:int=0)->dict[str,object]:
-        """Use search with key=text or id, node with page and key=id. Also manifest, page, component, tokens, schema, atom, events, flows."""
+        """Use search with key=text or id, node with page and key=id. Also manifest, page, component, tokens, events, flows. Read schema, atom and component_file before project creation."""
+        if section=='schema':return Project.model_json_schema()
+        if section=='atom':return Atom.model_json_schema()
+        if section=='component_file':return ComponentFile.model_json_schema()
         g=now()
         if section=='node':return g.resolve(page,key)
         if section=='search':return g.find(key,page,limit,offset)
         if section=='manifest':return g.manifest()
-        if section=='schema':return Project.model_json_schema()
-        if section=='atom':return Atom.model_json_schema()
         if section in ('tokens','flows','events'):return g.raw.get(section,{})
         return g.raw[{'page':'pages','component':'components'}[section]][key]
     @api.tool()
     def catalog_search(query:str='',kind:str='component',limit:int=12,offset:int=0,source:str='')->dict[str,object]:
-        """Find components in the current or specified local artboard project, or icons (kind=icon)."""
+        """Find components in the current or specified project, built-in atoms (kind=atom) or icons (kind=icon)."""
+        if not source and not p.exists() and kind in ('atom','icon'):
+            return catalog(None,query,kind,limit,offset)
         return catalog(Graph(read(source)) if source else now(),query,kind,limit,offset)
+    @api.tool()
+    def component_import(package:dict,page:str,node:str,expected:str,dry_run:bool=True)->dict[str,object]:
+        """Install and place an agent-authored or imported JSON component. See describe(section='component_file')."""
+        return import_block(p,package,page,node,expected,dry_run,session=now)
     @api.tool()
     def component_use(source:str,revision:str,page:str,node:str,instance:dict,expected:str,dry_run:bool=True)->dict[str,object]:
         """Place {use,x,y,args} from another local artboard project. Pin its source revision and the expected target revision."""
@@ -89,32 +78,26 @@ def serve(p):
         """Return the selected screen as a PNG for visual review."""
         return Image(data=now.preview(page,renderer),format='png')
     @api.tool()
-    def review_patch(feedback:dict)->dict[str,object]:
-        """Validate exported review feedback and propose scoped text edits. Never writes the project."""
-        from engine.review import proposal
-        return proposal(now(),feedback,session=now)
-    @api.tool()
-    async def deliver(changes:list[dict]|dict|None=None, expected:str|None=None,
+    async def deliver(changes:list[dict]|None=None, expected:str|None=None,
                       allowed_pages:list[str]|None=None, formats:list[str]|None=None)->dict[str,object]:
-        """Verify and deliver a standalone prototype and editable ZIP. Optional scoped patch or review feedback runs on a copy only. Optional pdf, sketch, svg, dev."""
+        """Verify and deliver a standalone prototype and editable ZIP plus AI handoff. Optional scoped patch on a copy. Optional pdf, svg, dev."""
         import asyncio
         return await asyncio.to_thread(build_delivery,p,changes=changes,expected=expected,
                                        allowed_pages=allowed_pages,formats=formats)
     @api.tool()
     def publish(format:str)->dict[str,object]:
-        """Build present (viewer), review (offline feedback), sketch, rp, rp1, pdf, svg or dev locally."""
+        """Build present (viewer), pdf, svg or dev locally."""
         g=now()
-        if format not in ['dev','pdf','svg','rp','rp1','sketch','review','present']:raise ValueError('invalid format')
+        if format not in ['dev','pdf','svg','present']:raise ValueError('invalid format')
         return export(g,p.parent/'build'/g.rev/format,format)
     api.run(transport='stdio')
 
 if __name__=='__main__':
     ag=argparse.ArgumentParser()
-    ag.add_argument('cmd',choices='init check inspect schema patch diff export deliver verify mcp studio-init catalog scenarios history restore component-import component-list component-use sketch-inspect sketch-import sketch-text-patch review-patch'.split())
+    ag.add_argument('cmd',choices='init check inspect schema patch diff export deliver mcp studio-init catalog scenarios history restore component-import component-list component-use'.split())
     ag.add_argument('project',type=Path)
-    ag.add_argument('--format',choices=['dev','pdf','png','svg','rp','rp1','sketch','review','present'])
+    ag.add_argument('--format',choices=['dev','pdf','png','svg','present'])
     ag.add_argument('--formats',choices=FORMATS,nargs='+')
-    ag.add_argument('--board')
     ag.add_argument('--file',type=Path);ag.add_argument('--out',type=Path)
     ag.add_argument('--page');ag.add_argument('--expected');ag.add_argument('--allow',nargs='*');ag.add_argument('--apply',action='store_true')
     ag.add_argument('--template',choices=['library','compact'],default='library')
@@ -131,12 +114,8 @@ if __name__=='__main__':
     if a.cmd=='export' and not a.format:a.format='dev'
     if a.formats and a.cmd!='deliver':ag.error('--formats requires deliver')
     try:
-        if a.cmd=='sketch-inspect':
-            from engine.sketch import inspect_sketch
-            print(json.dumps(inspect_sketch(p),ensure_ascii=False))
-            sys.exit()
-        if a.cmd=='sketch-import':
-            print(json.dumps(sketch_draft(p,a.file,a.board,a.apply),ensure_ascii=False))
+        if a.cmd=='catalog' and not p.exists() and a.kind in ('atom','icon'):
+            print(json.dumps(catalog(None,a.query,a.kind,a.limit,a.offset),ensure_ascii=False))
             sys.exit()
         if a.cmd=='deliver':
             if a.apply or a.format or a.page or a.node:
@@ -151,13 +130,17 @@ if __name__=='__main__':
             result=run_cli(a,p)
             if result is not None:print(json.dumps(result,ensure_ascii=False))
             sys.exit()
-        if a.cmd in ('scenarios','history','restore','component-import','component-list') or a.nodes or a.fields:
+        if a.cmd in ('scenarios','history','restore','component-list') or a.nodes or a.fields:
             raise ValueError('this command or scope needs a v2 project')
-        if a.node and a.cmd not in ('inspect','component-use'):
+        if a.node and a.cmd not in ('inspect','component-use','component-import'):
             raise ValueError('unexpected node scope')
         if a.cmd=='mcp':serve(p);sys.exit()
-        if a.cmd=='init':r=init(p)
-        elif a.cmd=='schema':r={'project':Project.model_json_schema(),'atom':Atom.model_json_schema()}
+        if a.cmd=='init':r=init(p,read_spec(a.file) if a.file else None)
+        elif a.cmd=='schema':r={'project':Project.model_json_schema(),'atom':Atom.model_json_schema(),'component_file':ComponentFile.model_json_schema()}
+        elif a.cmd=='component-import':
+            if not all((a.file,a.page,a.node,a.expected)):
+                raise ValueError('artboard component-import requires --file --page --node --expected')
+            r=import_block(p,read(a.file),a.page,a.node,a.expected,not a.apply)
         elif a.cmd=='patch':r=update(p,read(a.file),a.expected,a.allow,not a.apply)
         elif a.cmd=='component-use':
             if not all((a.source,a.revision,a.file,a.page,a.node,a.expected)):
@@ -170,20 +153,8 @@ if __name__=='__main__':
                 if a.node:r=g.resolve(a.page,a.node)
                 elif a.query:r=g.find(a.query,a.page,a.limit,a.offset)
                 else:r=g.raw['pages'][a.page] if a.page else g.manifest()
-            elif a.cmd in ('sketch-text-patch','review-patch'):
-                if a.apply:raise ValueError('preview only, use patch to apply reviewed operations')
-                if a.cmd=='review-patch':
-                    from engine.review import proposal
-                    r=proposal(g,read(a.file))
-                else:
-                    from engine.sketch import text_patch
-                    r=text_patch(g,a.file)
-                if a.out:
-                    with a.out.open('x',encoding='utf-8') as stream:
-                        json.dump(r['operations'],stream,ensure_ascii=False,indent=2)
             elif a.cmd=='check':r=g.summary()
             elif a.cmd=='diff':r=g.diff(Graph(read(a.file)))
-            elif a.cmd=='verify':r=verify_native(g,a.file)
             elif a.cmd=='export':r=export(g,a.out or p.parent/'build'/g.rev/a.format,a.format,a.page)
         print(json.dumps(r,ensure_ascii=False))
     except Exception as e:

@@ -1,4 +1,3 @@
-from .verify import widget_id, native_compiler
 from .model import ICONS, atomic
 from .materials import prepare_icons
 from reportlab.pdfgen.canvas import Canvas
@@ -10,7 +9,7 @@ from PIL import Image,ImageColor
 from pathlib import Path
 from functools import lru_cache
 from io import BytesIO
-import json,subprocess,os
+import subprocess,os
 
 @lru_cache(maxsize=256)
 def glyph(name,color):
@@ -113,18 +112,18 @@ def pdf(g,out,only=None):
             if a.kind=='icon':
                 c.drawImage(image(a.icon,a.color),x,y,w,h,mask='auto')
             if a.kind=='check':
-                c.setStrokeColor(HexColor('#6387f6' if a.checked else '#cdd3df'))
-                c.setFillColor(HexColor('#6387f6' if a.checked else '#ffffff'))
+                c.setStrokeColor(HexColor(a.controlColor or a.color))
+                c.setFillColor(HexColor((a.controlColor or a.color) if a.checked else '#ffffff'))
                 c.roundRect(x,y+h/2-7,14,14,2,fill=1,stroke=1)
                 if a.checked:
                     c.setStrokeColor(HexColor('#ffffff'));c.setLineWidth(1.5)
                     c.lines([(x+3,y+h/2,x+6,y+h/2-3),(x+6,y+h/2-3,x+11,y+h/2+3)])
             if a.kind=='select':
-                c.drawImage(image('chevron-down','#788296'),x+w-24,y+h/2-7,14,14,mask='auto')
+                c.drawImage(image('chevron-down',a.controlColor or a.color),x+w-24,y+h/2-7,14,14,mask='auto')
             label,s=fit(a)
             if label:
                 if label.endswith('…') and not (a.label or a.hint).endswith('…'):cuts.append(k+'/'+id)
-                c.setFillColor(HexColor('#999faa' if a.hint and not a.label else a.color))
+                c.setFillColor(HexColor((a.hintColor or a.color) if a.hint and not a.label else a.color))
                 c.setFont('bold' if a.bold else 'regular',s)
                 baseline=y+h/2-s*.345
                 if a.align=='center':c.drawCentredString(x+w/2,baseline,label)
@@ -141,7 +140,7 @@ def render_png(g,page):
     if page not in g.layers:raise ValueError('unknown page')
     data=BytesIO()
     pdf(g,data,page)
-    image=subprocess.check_output(['pdftoppm','-singlefile','-scale-to',str(g.model.width),'-png','-'],
+    image=subprocess.check_output(['pdftoppm','-singlefile','-scale-to',str(max(g.model.width,g.model.height)),'-png','-'],
                                   input=data.getvalue())
     if not image.startswith(b'\x89PNG\r\n\x1a\n'):
         raise ValueError('invalid PNG from pdftoppm')
@@ -151,54 +150,16 @@ def shot(g,out,page):
     atomic(out,render_png(g,page))
     return str(out)
 
-def rp1(g,directory):
-    directory=Path(directory);directory.mkdir(exist_ok=True,parents=True)
-    assets=directory/'assets';assets.mkdir(exist_ok=True)
-    def q(v):return json.dumps(v,ensure_ascii=False)
-    W,H=g.model.width,g.model.height
-    lines=[f'rp/1 target=9 name={q(g.model.name)} domain=web theme=enterprise-light']
-    emitted=set()
-    for k in g.order:
-        lines+=[f'page #{k} [{W}x{H}] name={q(g.model.pages[k].title)}',f'  box #base_{k} [{W}x{H}] layout=stack fill="#FFFFFF"']
-        for name,a in g.layers[k].items():
-            typ={'text':'label','rect':'label','check':'checkbox','select':'droplist','icon':'image'}.get(a.kind,a.kind)
-            uid=widget_id(k,name)
-            text,s=fit(a)
-            values=[typ,'#'+uid,f'[{a.w}x{a.h}]',f'x={a.x}',f'y={a.y}']
-            if typ=='image':
-                fn=a.icon+'-'+a.color[1:]+'.png'
-                if fn not in emitted:
-                    atomic(assets/fn,glyph(a.icon,a.color))
-                    emitted.add(fn)
-                values+=['src='+q('assets/'+fn)]
-            else:
-                if typ=='input':values+=['value='+q(a.label),'placeholder='+q(a.hint)]
-                elif typ=='droplist':values+=['options='+json.dumps(a.options,ensure_ascii=False,separators=(',',':')),'selectedIndex=0']
-                elif typ=='checkbox':values+=[q(text),'checked='+str(a.checked).lower()]
-                else:values+=[q(text)]
-                values+=['color='+q(a.color),f'fontSize={s}','fontWeight='+('700' if a.bold else '400')]
-                if typ in ('label','button'):values+=['align='+a.align,'verticalAlignment=middle']
-                if a.fill:values+=['fill='+q(a.fill)]
-                if a.stroke:values+=['stroke='+q(a.stroke)]
-                if a.radius:values+=[f'radius={a.radius}']
-            if a.to:values+=['goto='+q(a.to)]
-            lines.append('    '+' '.join(values))
-    out=directory/'project.rp1';atomic(out,'\n'.join(lines)+'\n')
-    return out
 
-def native(g,directory,compiler=None):
-    directory=Path(directory).resolve()
-    entry=native_compiler(compiler)
-    src=rp1(g,directory/'source')
-    target=directory/'prototype.rp'
-    args=['node',str(entry),'generate','--spec',str(src),'--out-dir',str(directory/'plan'),'--out-rp',str(target),'--backend','native','--skip-previews','--cache-dir',str(directory.parent/'.cache')]
-    cmd=subprocess.run(args,cwd=directory,capture_output=True,encoding='utf8',errors='replace',env={**os.environ,'PYTHONUTF8':'1'})
-    atomic(directory/'compiler.log',cmd.stderr+'\n'+cmd.stdout)
-    if cmd.returncode or not target.is_file():
-        for line in (cmd.stderr+'\n'+cmd.stdout).splitlines():
-            if line.strip().startswith('{'):
-                try:failures=json.loads(line).get('audit',{}).get('failures',[])
-                except ValueError:continue
-                if failures:raise RuntimeError(str(failures[:3]))
-        raise RuntimeError((cmd.stderr or cmd.stdout)[:1500])
-    return str(target)
+def checkpoint(path, graph, changed=None):
+    """Keep intermediate renders outside viewer deliveries. Never advance on a render error."""
+    root = Path(path).parent / 'build' / graph.rev / 'previews'
+    pages = [p for p in graph.order if changed is None or p in changed]
+    result = {}
+    for kind,layout in [('main',graph), ('portrait',graph.portrait)]:
+        if layout is None:
+            continue
+        prepare_icons(set().union(*(layout.assets('png',p) for p in pages)))
+        result[kind] = {p:shot(layout,root/kind/f'{i:04}-{p}.png',p)
+                        for i,p in enumerate(pages)}
+    return result

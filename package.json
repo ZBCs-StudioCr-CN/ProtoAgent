@@ -2,6 +2,13 @@
   "name": "protoagent",
   "version": "2.0.0-alpha.1",
   "private": true,
+  "description": "Local component-based prototyping for AI agents with MCP, a CLI, offline interaction checks and portable handoff.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZBCs-StudioCr-CN/ProtoAgent.git"
+  },
+  "homepage": "https://github.com/ZBCs-StudioCr-CN/ProtoAgent#readme",
+  "bugs": "https://github.com/ZBCs-StudioCr-CN/ProtoAgent/issues",
   "engines": {"node": ">=24"},
   "scripts": {
     "icons": "node icons.cjs",

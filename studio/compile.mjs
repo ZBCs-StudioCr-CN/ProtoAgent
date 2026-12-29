@@ -2,13 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
-import { validateProject, catalogEntries, customComponent, componentDefinitions } from "./catalog.mts";
-
-function component(value) {
-  const item = customComponent.parse(value);
-  componentDefinitions([item]);
-  return item;
-}
 
 function notice(dir) {
   const read = file => fs.readFileSync(path.join(dir,file),"utf8");
@@ -27,14 +20,13 @@ function notice(dir) {
 
 async function bundle(source, folder, mode) {
   const board = mode !== "build";
-  const present = mode === "present";
   const {outputFiles,metafile} = await build({
-    entryPoints: [board ? "studio/review.tsx" : "studio/workspace.tsx"],
+    entryPoints: [board ? "studio/present.tsx" : "studio/compat/workspace.tsx"],
     outdir: folder ?? mode, platform:"browser", target:"es2022", jsx:"automatic",
     format:board ? "esm" : "iife", bundle:true, minify:true, write:false,
     metafile:true, legalComments:"inline",
     define: {"process.env.NODE_ENV":'"production"',...(board
-      ? {PROTO_PRESENT:String(present)} : {PROTO_PROJECT:JSON.stringify(source)})},
+      ? {} : {PROTO_PROJECT:JSON.stringify(source)})},
   });
   const asset = ext => outputFiles.find(f => f.path.endsWith(ext)).text;
   const packages = new Set();
@@ -60,8 +52,8 @@ async function bundle(source, folder, mode) {
   const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
-<title>${present ? "" : (board ? "原型评审" : "知识库")+" · ProtoAgent"}</title>
-<style>${board ? "" : ":root{--accent:"+source.theme.accent+"}"}${present ? "body{margin:0}" : asset(".css")}</style></head>
+<title>${board ? "" : "知识库"}</title>
+<style>${board ? "body{margin:0}" : ":root{--accent:"+source.theme.accent+"}"+asset(".css")}</style></head>
 <body><div id="${board ? "root" : "studio"}"></div>${data}
 <script${board ? ' type="module"' : ""}>${asset(".js").replace(/<\/script/gi,"<\\/script")}</script></body></html>`;
   if (board) return process.stdout.write(html);
@@ -72,11 +64,21 @@ async function bundle(source, folder, mode) {
 
 const [mode,folder] = process.argv.slice(2);
 const input = JSON.parse(fs.readFileSync(0,"utf8"));
-if (mode === "review" || mode === "present") await bundle(input,folder,mode);
-else if (mode === "build") await bundle(validateProject(input),folder,mode);
-else if (mode === "check") console.log(JSON.stringify(catalogEntries(validateProject(input).custom)));
-else if (mode === "component") console.log(JSON.stringify(component(input)));
-else if (mode === "components") console.log(JSON.stringify(input.map(item => {
-  try { return component(item); } catch { return null; }
-})));
-else throw Error("Unknown operation");
+if (mode === "present") {
+  await bundle(input,folder,mode);
+} else {
+  // Only legacy Studio snapshots depend on the versioned business registry.
+  const {validateProject, catalogEntries, customComponent, componentDefinitions} = await import("./compat/catalog.mts");
+  function component(value) {
+    const item = customComponent.parse(value);
+    componentDefinitions([item]);
+    return item;
+  }
+  if (mode === "build") await bundle(validateProject(input),folder,mode);
+  else if (mode === "check") console.log(JSON.stringify(catalogEntries(validateProject(input).custom)));
+  else if (mode === "component") console.log(JSON.stringify(component(input)));
+  else if (mode === "components") console.log(JSON.stringify(input.map(item => {
+    try { return component(item); } catch { return null; }
+  })));
+  else throw Error("Unknown operation");
+}

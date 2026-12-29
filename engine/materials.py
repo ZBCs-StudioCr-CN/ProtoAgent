@@ -3,7 +3,7 @@ import re
 import subprocess
 from functools import lru_cache
 
-from .model import Graph, ROOT, ICONS, IDENT, LUCIDE, read, serialize, update, window
+from .model import Atom, Block, Color, Graph, Key, Strict, ROOT, ICONS, IDENT, LUCIDE, read, serialize, update, window
 
 
 def prepare_icons(names):
@@ -20,7 +20,10 @@ def tags():
 
 def catalog(g, query='', kind='component', limit=12, offset=0):
     needle = query.strip().casefold()
-    if kind=='component':
+    if kind=='atom':
+        rows = [name for name in Atom.model_json_schema()['properties']['kind']['enum']
+                if needle in name]
+    elif kind=='component':
         rows = [dict(type=name,params=c.params,nodes=len(c.nodes),pages=len(g.users[name]))
                 for name,c in g.model.components.items()
                 if needle in name.casefold() or any(needle in p.casefold() for p in c.params)]
@@ -33,19 +36,43 @@ def catalog(g, query='', kind='component', limit=12, offset=0):
                        if needle in name or any(needle in t.casefold() for t in terms)),
                       key=lambda n:(n!=needle,not n.startswith(needle),n))
     else:
-        raise ValueError('choose component or icon')
-    return dict(revision=g.rev,kind=kind,**window(rows,limit,offset))
+        raise ValueError('choose atom, component or icon')
+    return dict(revision=g.rev if g else None,kind=kind,**window(rows,limit,offset))
+
+
+class Instance(Strict):
+    use: Key
+    x: int = 0
+    y: int = 0
+    args: dict[Key,object] = {}
+
+
+class ComponentFile(Strict):
+    components: dict[Key,Block]
+    tokens: dict[Key,Color] = {}
+    instance: Instance
+
+
+def import_block(path, data, page, node, expected, dry=True, *, session=None):
+    """Import only declarative definitions reachable from one concrete instance."""
+    ComponentFile.model_validate(data)
+    return _place(path, data, page, node, data['instance'], expected, dry, session)
 
 
 def place(path, source, revision, page, node, instance, expected, dry=True, *, session=None):
     """Pin a static dependency closure by value, leaving the source project independent."""
+    src = Graph(read(source))
+    if src.rev!=revision:
+        raise ValueError('source revision conflict')
+    result = _place(path, src.raw, page, node, instance, expected, dry, session)
+    return dict(**result, sourceRevision=src.rev)
+
+
+def _place(path, source, page, node, instance, expected, dry, session):
     if not isinstance(instance,dict) or not isinstance(instance.get('use'),str):
         raise ValueError('expected a component instance with use, x, y and args')
     if not all(re.fullmatch(IDENT,s or '') for s in (page,node)):
         raise ValueError('invalid page or node')
-    src = Graph(read(source))
-    if src.rev!=revision:
-        raise ValueError('source revision conflict')
     target = session() if session else Graph(read(path))
     if target.rev!=expected:
         raise ValueError('revision conflict')
@@ -62,14 +89,16 @@ def place(path, source, revision, page, node, instance, expected, dry=True, *, s
                 collect(item)
         elif isinstance(value,str) and value.startswith('~'):
             name = value[1:]
-            needed['tokens'][name] = src.model.tokens[name]
+            if name not in source.get('tokens',{}):
+                raise ValueError('missing source token: '+name)
+            needed['tokens'][name] = source['tokens'][name]
 
     def include(name,depth=0):
         if name in needed['components']:
             return
-        if depth>=16 or name not in src.model.components:
+        if depth>=16 or name not in source.get('components',{}):
             raise ValueError('missing or dynamic component: '+str(name))
-        block = src.raw['components'][name]
+        block = source['components'][name]
         needed['components'][name] = block
         for child in block['nodes'].values():
             if 'use' in child:
@@ -77,6 +106,8 @@ def place(path, source, revision, page, node, instance, expected, dry=True, *, s
             collect(child)
 
     include(instance['use'])
+    if 'instance' in source:
+        collect(instance.get('args',{}))
     ops = []
     for section,items in needed.items():
         if not items:
@@ -93,5 +124,5 @@ def place(path, source, revision, page, node, instance, expected, dry=True, *, s
                 raise ValueError(f'conflicting {section}/{name}')
     ops.append(dict(op='add',path=f'/pages/{page}/nodes/{node}',value=instance))
     result = update(path,ops,expected,[page],dry,session=session)
-    return dict(**result,sourceRevision=src.rev,components=list(needed['components']),
+    return dict(**result,components=list(needed['components']),
                 tokens=list(needed['tokens']),dry_run=dry)

@@ -1,5 +1,5 @@
 name: 缺陷报告 · Bug report
-description: 复现导出、交互、安装或 MCP 问题
+description: 报告组件、交互、交接包、格式转换或接入问题
 title: "[Bug] "
 labels: ["bug"]
 body:
@@ -11,8 +11,11 @@ body:
     attributes:
       label: 出现问题的环节
       options:
-        - Studio
-        - 画板与文件导出
+        - 工程与组件
+        - 截图与交互验证
+        - 网页、开发包与 AI 交接包
+        - 独立格式转换
+        - Studio v2 兼容
         - CLI 或 MCP
         - 安装与运行
     validations:
@@ -21,7 +24,7 @@ body:
     id: environment
     attributes:
       label: 系统、版本和运行环境
-      placeholder: Windows / Python 3.14 / Node 24 / v2.0.0-alpha.1
+      placeholder: Windows / Python 3.14 / Node 24 / 分支与提交号
     validations:
       required: true
   - type: textarea

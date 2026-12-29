@@ -16,7 +16,7 @@ class StudioTests(unittest.TestCase):
         self.path = Path(temp.name) / 'project.json'
         self.rev = initialize(self.path)['revision']
         self.ws = Workspace(self.path)
-        self.ops = read(ROOT / 'studio/rename.json')
+        self.ops = read(ROOT / 'studio/compat/rename.json')
         self.args = [self.ops, self.rev, ['kb'], ['title'], ['props.button']]
 
     def test_scope(self):
@@ -43,6 +43,14 @@ class StudioTests(unittest.TestCase):
                            allowed_nodes=['title'],allowed_fields=['props.button'])
         self.assertEqual(result['revision'],self.ws.patch(*self.args)['after'])
         self.assertEqual(Workspace(self.path).rev,self.rev)
+        with ZipFile(result['handoff']) as archive:
+            import json
+            meta=json.loads(archive.read('handoff.json'))
+            self.assertEqual(meta['kind'],'studio')
+            self.assertEqual(meta['revision'],result['revision'])
+            self.assertIn(meta['snapshot']['page'],archive.namelist())
+            self.assertEqual(meta['screenshots'],['screenshots/normal-1440.png'])
+            self.assertNotIn('report.json',archive.namelist())
         with ZipFile(result['bundle']) as archive:
             self.assertNotIn('report.json',archive.namelist())
             self.assertIn('THIRD-PARTY.txt',archive.namelist())

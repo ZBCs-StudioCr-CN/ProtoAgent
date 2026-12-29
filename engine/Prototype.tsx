@@ -4,7 +4,7 @@ export type Atom = {
   x:number; y:number; w:number; h:number; color:string; fill?:string; stroke?:string
   size:number; radius:number; bold:boolean; align:'left'|'center'|'right'
   label:string; icon?:string; to?:string; hint:string; bind?:string; event?:string
-  options:string[]; checked:boolean
+  options:string[]; checked:boolean; controlColor?:string; hintColor?:string
 }
 export type Screens = {
   version:1; width:number; height:number; start:string
@@ -52,9 +52,9 @@ export function Prototype({model, start, page:controlledPage, icons='./icons/', 
       border:a.stroke?'1px solid '+a.stroke:'none',borderRadius:a.radius,padding:0,
       cursor:act?'pointer':undefined}
     const props={style,'aria-label':aria,'data-widget':a.id}
-    if(a.kind==='input') return <input {...props} style={{...style,paddingInline:10}} value={String(value??a.label)} placeholder={a.hint} onChange={e=>write(e.target.value)}/>
+    if(a.kind==='input') return <input {...props} style={{...style,paddingInline:10,'--pa-hint':a.hintColor??a.color} as React.CSSProperties} value={String(value??a.label)} placeholder={a.hint} onChange={e=>write(e.target.value)}/>
     if(a.kind==='select') return <select {...props} style={{...style,paddingInline:8}} value={String(value??a.options[0])} onChange={e=>write(e.target.value)}>{a.options.map(o=><option key={o}>{o}</option>)}</select>
-    if(a.kind==='check') return <label {...props}><input type="checkbox" style={{margin:'0 8px 0 0'}} checked={Boolean(value??a.checked)} onChange={e=>write(e.target.checked)}/>{a.label}</label>
+    if(a.kind==='check') return <label {...props}><input type="checkbox" style={{margin:'0 8px 0 0',accentColor:a.controlColor??a.color}} checked={Boolean(value??a.checked)} onChange={e=>write(e.target.checked)}/>{a.label}</label>
     if(a.kind==='icon'){
       const mask='url("'+(iconData?.[a.icon!] ?? icons+a.icon+'.png')+'") center / contain no-repeat'
       Object.assign(style,{background:a.color,mask,WebkitMask:mask})
@@ -62,6 +62,7 @@ export function Prototype({model, start, page:controlledPage, icons='./icons/', 
     return act?<button type="button" {...props} onClick={()=>activate(a)}>{a.label}</button>:<div style={{...style,pointerEvents:'none'}} data-widget={a.id}>{a.label}</div>
   }
   return <div data-screen={page} style={{position:'relative',isolation:'isolate',fontFamily:'Microsoft YaHei, sans-serif',width:model.width,height:model.height,background:'#fff'}}>
+    <style>{'[data-screen] input[data-widget]::placeholder{color:var(--pa-hint);opacity:1}'}</style>
     {model.pages[page].map(a=><React.Fragment key={page+'/'+a.id}>{render?render(page,a,draw(a)):draw(a)}</React.Fragment>)}
     {error && <div role="alert" style={{position:'absolute',bottom:16,left:24,background:'white',color:'#ac2d45',padding:10}}>{error}</div>}
   </div>

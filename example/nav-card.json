@@ -14,11 +14,11 @@
   {
     "op": "replace",
     "path": "/pages/home/nodes/open",
-    "value": {"use":"NavCard","x":32,"y":100,"args":{"title":"摄影与光线","caption":"查看课程","target":"details"}}
+    "value": {"use":"NavCard","x":32,"y":100,"args":{"title":"详情","caption":"查看详情","target":"details"}}
   },
   {
     "op": "replace",
     "path": "/pages/details/nodes/back",
-    "value": {"use":"NavCard","x":32,"y":100,"args":{"title":"浏览更多课程","caption":"返回知识库","target":"home"}}
+    "value": {"use":"NavCard","x":32,"y":100,"args":{"title":"首页","caption":"返回首页","target":"home"}}
   }
 ]

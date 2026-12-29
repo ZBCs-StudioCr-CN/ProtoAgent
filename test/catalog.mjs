@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import source from "../studio/blueprint.json" with { type: "json" };
+import source from "../studio/compat/blueprint.json" with { type: "json" };
 import {
   validateProject,
   catalogEntries,
   draftSchema,
-} from "../studio/catalog.mts";
-import { openProtoCollection } from "../studio/repository.mts";
+} from "../studio/compat/catalog.mts";
+import { openProtoCollection } from "../studio/compat/repository.mts";
 import fs from "node:fs";
 
 test("Studio exposes its six components and registered actions", () => {

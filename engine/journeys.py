@@ -67,6 +67,10 @@ def _walk(g, page, url, cover):
                 .map(el => el.dataset.widget).slice(0,10)""")
             if clipped:
                 raise ValueError(f'{target} at {g.model.width}px: clipped text in {clipped}')
+            png = page.screenshot(animations='disabled', caret='hide', timeout=10000)
+            if target == g.model.start:
+                atomic(cover,png)
+            atomic(cover.parent/'screenshots'/cover.stem/f'{len(g.order)-len(pending):04}-{target}.png',png)
         pending.discard(target)
         current = target
 
@@ -93,14 +97,12 @@ def _walk(g, page, url, cover):
     size = page.locator('[data-screen]').evaluate('el => [el.offsetWidth, el.offsetHeight]')
     if size != [g.model.width,g.model.height]:
         raise ValueError(f'unexpected layout {size}')
-    image = page.screenshot(animations='disabled', caret='hide', timeout=10000)
     check('cover')
     for name, path in g.model.flows.items():
         follow(_route(links, current, {path[0]}), name)
         follow(path[1:], name)
     while pending:
         follow(_route(links, current, pending), 'coverage')
-    atomic(cover, image)
     return dict(pages=len(g.order), flows=len(g.model.flows), clicks=clicks)
 
 

@@ -1,4 +1,5 @@
 import {useLayoutEffect, useRef, useState, useSyncExternalStore} from "react";
+import {createRoot} from "react-dom/client";
 import {Prototype, type Screens} from "../engine/Prototype.tsx";
 
 type Project = Screens & {name:string; titles:Record<string,string>; portrait?:Screens};
@@ -12,7 +13,7 @@ function subscribe(update:()=>void) {
   return ()=>window.removeEventListener("hashchange",update);
 }
 
-export function Present({source,assets}:{source:Project;assets:Record<string,string>}) {
+function Present({source,assets}:{source:Project;assets:Record<string,string>}) {
   const hash=useSyncExternalStore(subscribe,()=>location.hash.slice(1));
   const page=Object.hasOwn(source.pages,hash) ? hash : source.start;
   const narrow=useSyncExternalStore(watchOrientation,()=>portrait.matches);
@@ -54,4 +55,17 @@ export function Present({source,assets}:{source:Project;assets:Record<string,str
     {notice && <div role="status" style={{position:"absolute",justifySelf:"center",bottom:16,
       padding:"8px 16px",background:"#202020",color:"white",pointerEvents:"none"}}>离线演示，未提交数据</div>}
   </main>;
+}
+
+const root = document.getElementById("root")!;
+try {
+  const data = document.getElementById("project")!;
+  const bytes = Uint8Array.from(atob(data.textContent!), c => c.charCodeAt(0));
+  data.remove();
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const {source, assets} = await new Response(stream).json();
+  createRoot(root).render(<Present source={source} assets={assets}/>);
+} catch (error) {
+  root.textContent = "无法读取文件。请使用新版浏览器打开完整的 HTML 文件。";
+  throw error;
 }

@@ -1,5 +1,5 @@
 name: 工作流需求 · Workflow request
-description: 描述希望 AI 完成的组件编辑、交互或交付任务
+description: 描述希望 AI 完成的组件复用、原型验证、交接或文件交换任务
 title: "[Workflow] "
 labels: ["enhancement"]
 body:

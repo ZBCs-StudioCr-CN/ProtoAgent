@@ -1,0 +1,12 @@
+{
+  "components": {
+    "LinkButton": {
+      "params": ["text", "page", "ink"],
+      "nodes": {
+        "link": {"kind":"button","x":0,"y":0,"w":170,"h":40,"label":"$text","to":"$page","color":"$ink","stroke":"$ink","align":"center"}
+      }
+    }
+  },
+  "tokens": {"linkText":"#222222"},
+  "instance": {"use":"LinkButton","x":32,"y":230,"args":{"text":"查看详情","page":"details","ink":"~linkText"}}
+}

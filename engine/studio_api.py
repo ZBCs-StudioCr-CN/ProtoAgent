@@ -3,7 +3,7 @@ from pathlib import Path
 from .studio import Workspace, evaluate, initialize, read, import_component, list_components, renderer_lock
 
 
-class _Review:
+class _Screenshots:
     """Keep one successful set of immutable screenshots per stdio session."""
     def __init__(self):
         self.latest = None
@@ -23,7 +23,7 @@ class _Review:
 
 def run_cli(args, path):
     if args.cmd == 'studio-init':
-        return initialize(path, args.template)
+        return initialize(path, args.template, capture=True)
     if args.cmd == 'mcp':
         return serve(path)
     if args.cmd == 'component-import':
@@ -58,7 +58,7 @@ def run_cli(args, path):
 def serve(path):
     from mcp.server.fastmcp import FastMCP, Image
     api = FastMCP('ProtoAgent Studio')
-    review = _Review()
+    screenshots = _Screenshots()
 
     @api.tool()
     def check() -> dict[str,object]:
@@ -116,8 +116,8 @@ def serve(path):
 
     @api.tool()
     def run_scenarios() -> dict[str,object]:
-        """Exercise offline acceptance journeys and render the three review states."""
-        return review.render(Workspace(path), refresh=True)[0]
+        """Exercise offline acceptance journeys and render the three interaction states."""
+        return screenshots.render(Workspace(path), refresh=True)[0]
 
     @api.tool()
     def preview(page:str, state:str='normal', width:int=1440) -> Image:
@@ -125,14 +125,14 @@ def serve(path):
         current = Workspace(path)
         if page != current.page or state not in ('normal','empty','duplicate') or width not in (1440,1280,768):
             raise ValueError('unknown preview')
-        images = review.render(current)[1]
+        images = screenshots.render(current)[1]
         return Image(data=images[f'{state}-{width}.png'],format='png')
 
     @api.tool()
     async def deliver(changes:list[dict]|None=None, expected:str|None=None,
                       allowed_pages:list[str]|None=None, allowed_nodes:list[str]|None=None,
                       allowed_fields:list[str]|None=None) -> dict[str,object]:
-        """Run acceptance scenarios and deliver a standalone prototype and editable ZIP. Optional scoped changes run on a copy only."""
+        """Deliver a verified standalone prototype, editable ZIP and AI handoff. Scoped edits run on a copy."""
         import asyncio
         from .delivery import deliver as build_delivery
         return await asyncio.to_thread(build_delivery, path, changes=changes, expected=expected,
@@ -144,6 +144,6 @@ def serve(path):
         """Validate and deliver a local offline web package. No external publish."""
         if format!='web':
             raise ValueError('Studio currently supports web')
-        return review.render(Workspace(path), refresh=True)[0]
+        return screenshots.render(Workspace(path), refresh=True)[0]
 
     api.run(transport='stdio')

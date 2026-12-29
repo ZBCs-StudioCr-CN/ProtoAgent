@@ -1,74 +1,84 @@
-# ProtoAgent · 给 AI 智能体用的组件式原型编辑器
+# ProtoAgent
 
-**让 AI 用组件搭建多页原型。修改时，可以只改一个按钮，也可以同步更新所有引用它的页面。**
+**让 AI 用组件搭建交互原型。你描述需求，打开网页就能体验。**
 
-团队用自然语言描述需求。接入的 AI 智能体通过 MCP 或命令行调用 ProtoAgent，查找组件、组装页面、修改指定实例并验证交互。评审者打开网页即可体验，后续改动从可编辑的本地工程继续。
+ProtoAgent 是面向 AI 智能体的本地原型生产平台。接入的 AI 决定设计风格、布局与交互，通过 MCP 或命令行操作组件。ProtoAgent 保存可编辑工程，生成过程截图，在离线浏览器中验证操作流程，最后交付可直接打开的网页。整个过程无需安装设计软件。
 
-[接入 AI 智能体](docs/agent.md) · [本机安装](#从本机开始) · [命令手册](docs/guide.md) · [验收记录](docs/verification.md) · [English](docs/english.md)
-
-## 同一个组件，两种修改范围
-
-> 把所有页面的导航卡换成浅色背景。只有首页的按钮改成「查看详情」，其他页面的按钮文案保留。
-
-在 ProtoAgent 里，导航卡的底色属于共享组件，按钮文字由各页面的实例传入。智能体可以在写入前分别预演这两处修改。
-
-| 修改意图 | AI 编辑的位置 | 两页工程的预演结果 |
-| --- | --- | --- |
-| 统一卡片底色 | `NavCard` 的背景色 | 首页、详情页 |
-| 仅改首页按钮 | 首页 `open` 实例的 `caption` 参数 | 仅首页 |
-
-如果修改超出指定页面范围，编辑器会拒绝写入。保存后，下一位智能体可以按相同的节点 ID 继续编辑，也可以恢复历史版本。[查看组件定义](example/nav-card.json) · [复现编辑过程](docs/agent.md#创建并复用导航卡) · [查看实测结果](docs/verification.md#新建组件和修改实例)
+[接入 AI](docs/agent.md) · [本机安装](#从本机开始) · [命令手册](docs/guide.md) · [下载源码](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/archive/refs/heads/main.zip) · [English](docs/english.md)
 
 ## 和 AI 直接生成 HTML 有什么区别
 
-直接生成一份 HTML 适合快速展示单页想法。需要反复调整、跨页复用和交接时，ProtoAgent 把组件、实例、跳转与版本保存在同一份工程中。
+单页想法可以直接写成 HTML。跨页复用、反复调整和多人交接时，ProtoAgent 额外保留组件定义、实例参数、页面关系和版本记录。
 
-| 任务 | AI 一次生成单份 HTML | AI 使用 ProtoAgent |
+| 任务 | AI 直接生成单份 HTML | AI 使用 ProtoAgent |
 | --- | --- | --- |
-| 新增页面 | 在页面源码中找出能复用的结构和样式 | 检索组件，传入文案、颜色和目标页，复用已有定义 |
-| 局部修改 | 通过源码差异和页面预览判断影响 | 按节点定位，预演受影响的页面，限定写入范围 |
-| 验证交互 | 按需求补充浏览器测试 | 画板按命名流程点击，Studio 执行已注册的业务场景 |
-| 采纳评审意见 | 从截图或留言定位原始代码 | 离线评审记录工程版本和节点，改字建议可转成待检查的补丁 |
-| 交给下一位协作者 | 移交网页源码和实现约定 | 移交可编辑工程，按需附带设计稿和前端开发包 |
+| 新增页面 | 从源码中提取可复用的结构和样式 | 检索组件，传入文案、颜色和目标页 |
+| 修改一处或多处 | 对照源码差异和页面预览确认范围 | 按稳定节点 ID 定位，预演受影响的页面，限定写入范围 |
+| 验证交互 | 手动走查，或另写自动化测试 | 离线浏览器按工程中的流程点击，检查页面和文字裁切，保存截图 |
+| 恢复修改 | 使用版本管理或备份 | 按工程版本预演恢复，保留修改历史 |
+| 交给下一位协作者 | 移交网页源码和实现约定 | 交付可编辑工程、结构化 AI 交接包，按需附带 React 开发包 |
+
+### 同一个组件，两种修改范围
+
+[导航卡定义](example/nav-card.json)把卡片底色放在共享组件里，把按钮文案交给各页面的实例。AI 可以在写入前分别预演两次更改。
+
+| 修改意图 | AI 编辑的位置 | 受影响的页面 |
+| --- | --- | --- |
+| 统一导航卡底色 | 共享组件 `NavCard` 的 `panel.fill` | 首页、详情页 |
+| 只改首页按钮文字 | 首页 `open` 实例的 `caption` 参数 | 仅首页 |
+
+如果只允许修改首页，第一项会被拒绝，第二项可以保存。[查看组件复用与范围控制](docs/agent.md#修改范围对比)
 
 ## 从本机开始
 
-已在 Windows、Python 3.14、Node.js 24 和 Chromium 上验证。AI 由接入的客户端提供，ProtoAgent 在本地运行。
+准备 Python 3.14、Node.js 24、Poppler 的 `pdftoppm` 和中文 TrueType 字体。Windows 默认使用微软雅黑。其他环境可通过 `PROTO_FONT_REGULAR`、`PROTO_FONT_BOLD` 指定常规和粗体文件。在项目根目录执行一次安装。
 
 ```powershell
-git clone https://github.com/ZBCs-StudioCr-CN/ProtoAgent.git
-cd ProtoAgent
 python -m pip install -r requirements-studio.txt
 npm ci
 python -m playwright install chromium
-python proto.py init work/prototype/project.json
-python proto.py deliver work/prototype/project.json
 ```
 
-`init` 创建一个可编辑的两页工程。`deliver` 在离线浏览器中验证流程，返回的 `file` 指向体验网页，`bundle` 指向含本版工程的压缩包。连接 AI 客户端后，智能体可以直接调用这些工具。[接入配置](mcp.example.json) · [让 AI 复用已有按钮新增一页](docs/agent.md#复用一个组件新增一条流程)
+**通过 AI 操作**　参照 [MCP 配置示例](mcp.example.json)，把入口与工程路径换成本机绝对路径，在支持 stdio MCP 的 AI 客户端中使用。模型和设计规范由客户端提供，用户只需描述任务。
 
-## 选择工程类型
+**通过命令行操作**　将 AI 编写的 v1 工程规范保存为 `spec.json`。以下命令创建工程、检查结构并交付。已有工程可跳过初始化。每次交付都会创建新目录，并返回成品和交接包的路径。
 
-| | 画板 v1 | Studio v2 |
+```powershell
+python proto.py init work/project.json --file spec.json
+python proto.py check work/project.json
+python proto.py deliver work/project.json
+```
+
+## 一份工程，多种交付
+
+| 使用者 | 文件 | 用途 |
 | --- | --- | --- |
-| 适合 | 自定义组件、多页导航、横竖屏排版 | 验证表单输入、本地数据和失败重试 |
-| 组件 | 组合基础控件，跨工程复用组件、嵌套定义与颜色 | 使用已注册组件，导入本地 JSON 展示组件 |
-| 验证 | 检查边界、跳转、可达性，浏览器访问各页并检查文字裁切 | 限定节点和字段，运行模板场景与指定改动的截图比较 |
-| 交付 | 体验网页、离线评审、Sketch、PDF、SVG、PNG、React，另可选 Axure RP 9 | 交互网页与可编辑快照，可另生成状态图和验收报告 |
+| 体验者 | `index.html` | 本地打开，操作按钮、表单和页面跳转 |
+| 继续修改原型的 AI | `ProtoAgent.zip` | 保留可编辑工程，继续调整组件和实例 |
+| 在其他工具中实现原型的 AI | `AI-handoff.zip` | 读取组件定义、逐页坐标、交互关系、图标和截图 |
+| 需要核对页面的人 | `screenshots/` | 查看浏览器实际访问各页时的画面 |
+| 开发者 | 可选的 `dev/` | 使用 React 组件、页面数据和事件绑定接入业务逻辑 |
 
-Studio 当前提供两套知识库模板，新增业务行为需要在运行时注册。两种工程各自保存，尚不支持自动互转。画板的竖屏布局需在工程中定义。工程和历史版本保存在本机，暂未提供云端存储。
+画板保存时另有中间 PNG 预览。需要其他文件时可导出逐页 SVG、带跳转的 PDF 或单页 PNG。网页可独立分发，工程与交接包包含源数据，按需分享。实际支付、提交和账号等业务还需连接自己的服务。
 
-[组件检索与跨工程复用](docs/guide.md#节点定位与跨工程复用) · [导入 Studio 组件](docs/guide.md#导入和复用-studio-组件) · [离线评审和反馈回读](docs/guide.md#离线评审与反馈回读) · [备份和迁移](docs/guide.md#组件和文件存在哪里)
+## 设计与组件从哪里来
 
-## 接手已有设计与跨平台交付
+- **设计规范**　把品牌要求、参考稿或 DESIGN.md 交给 AI，由它转换为工程数据。核心不预设审美风格，也不自动加载设计技能。
+- **组件**　可以从七类基础控件和本地图标开始，定义带参数的嵌套组件，导入[声明式组件包](example/component.json)，或从已有工程[复用组件](docs/guide.md#节点定位与跨工程复用)。外部源代码需先转换为声明式结构。
+- **修改范围**　可以只改一个实例，也可以更新共享定义。AI 能预演受影响页面，按版本和页面范围写入，必要时恢复历史版本。横竖版可共享内容和动作，竖版几何尺寸需单独定义。
 
-- **已有网页或 Figma 设计稿**　智能体根据获授权的页面状态、图层和交互说明建立组件工程。当前需要先建模，暂不支持自动抓站或直接转换原生 `.fig` 文件。[网页与 Figma 交接流程](docs/workflows.md)
-- **Sketch**　支持单画板导入、分组图层导出，以及保留版本和图层 ID 后的单行文字回读。[支持范围](docs/sketch.md)
-- **Axure RP 9**　通过另行安装的外部编译器导出，再回读页面和跳转目标。[编译器与许可要求](docs/guide.md#axure-可选后端)
-- **评审和开发**　从同一版画板交付离线网页、可跳转 PDF、逐页 SVG 或 React 开发包。[交付命令](docs/guide.md#直接交付成品)
+## 与其他工具交换文件
 
-## 示例与项目资料
+核心入口为 `python proto.py`。可选的 `python -m adapters` 独立读取 v1 工程或 [AI 交接包](docs/guide.md#ai-交接包)，不会在原型生产过程中自动运行。
 
-[示例工程与交互演示](docs/workflows.md#示例工程) · [测试记录](docs/verification.md) · [版本发布](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/releases) · [提交问题或需求](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/issues/new/choose) · [贡献指南](CONTRIBUTING.md) · [鸣谢和授权说明](ACKNOWLEDGMENTS.md)
+| 目标 | 支持范围 |
+| --- | --- |
+| [Sketch](docs/sketch.md) | 检查、单画板导入、分组导出和单行文字变更回读 |
+| Figma | 导出供下游 AI 实现的 JSON 与图标，暂不支持原生 `.fig` 读写 |
+| [RP](docs/guide.md#rp9-二进制文件) | 直接导出 RP1 文本。RP9 文件生成、读取与校验需单独配置本机文件转换器 |
+
+从旧版升级时，第三方格式命令已移至[独立入口](docs/guide.md#独立格式交换)。通用画板使用 v1 工程，旧 Studio v2 工程通过[兼容模块](docs/guide.md#兼容旧-studio-v2-工程)打开。需要仅含核心的源码包时运行 `python tools/release.py --core-only --zip core.zip`。
+
+[报告问题](https://github.com/ZBCs-StudioCr-CN/ProtoAgent/issues/new/choose) · [贡献指南](CONTRIBUTING.md) · [鸣谢与许可](ACKNOWLEDGMENTS.md)
 
 仓库目前未指定自有代码的开源许可证。

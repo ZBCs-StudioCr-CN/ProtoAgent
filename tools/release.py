@@ -11,21 +11,22 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = """
 .gitattributes .gitignore README.md ACKNOWLEDGMENTS.md proto.py icons.cjs
 package.json package-lock.json mcp.example.json requirements.txt requirements-studio.txt
-engine/__init__.py engine/export.py engine/model.py engine/verify.py engine/vector.py engine/sketch.py
+engine/__init__.py engine/export.py engine/model.py engine/handoff.py engine/vector.py
 engine/Prototype.tsx engine/studio.py engine/studio_api.py example/project.json
-engine/review.py engine/session.py engine/materials.py studio/review.tsx studio/review.css
+engine/compiler.py engine/session.py engine/materials.py
 engine/delivery.py engine/journeys.py studio/present.tsx
-studio/blueprint.json studio/rename.json studio/catalog.mts studio/repository.mts
+studio/compat/blueprint.json studio/compat/rename.json studio/compat/catalog.mts studio/compat/repository.mts
 example/course-notice.json example/course-notice-props.json example/nav-card.json
-example/listening/project.json docs/media/listening-desktop.png docs/media/listening-mobile.png
-example/tide/project.json docs/media/tide.png docs/media/tide-detail.png docs/media/tide-ticket.png docs/sketch.md
-studio/workspace.tsx studio/workspace.css studio/scenarios.py studio/compile.mjs studio/tsconfig.json
+example/component.json
+studio/compat/workspace.tsx studio/compat/workspace.css studio/compat/scenarios.py studio/compile.mjs studio/tsconfig.json
 test/test_engine.py test/test_studio.py test/catalog.mjs test/react.cjs tools/release.py
-example/handoff/project.json example/add-favorites.json docs/agent.md CONTRIBUTING.md .github/ISSUE_TEMPLATE/bug.yml
+example/add-favorites.json docs/agent.md CONTRIBUTING.md .github/ISSUE_TEMPLATE/bug.yml
 .github/ISSUE_TEMPLATE/workflow.yml .github/PULL_REQUEST_TEMPLATE.md
-docs/english.md docs/guide.md docs/workflows.md docs/verification.md docs/results.json
-docs/media/ICON-LICENSE.txt docs/media/normal-1440.png docs/media/empty-1280.png
-docs/media/duplicate-1280.png docs/media/library.png docs/media/photo.png docs/media/saved.png
+docs/english.md docs/guide.md docs/sketch.md
+""".split()
+OPTIONAL = """
+adapters/__init__.py adapters/__main__.py adapters/axure.py adapters/sketch.py
+adapters/figma.py adapters/exchange.py test/test_adapters.py
 """.split()
 CHECKS = {
     "local path": r"(?i)(?:[a-z]:[\\/]+(?:users|codex|documents and settings)[\\/]|(?<![\w|])/(?:home|Users)/[\w.-]+/)",
@@ -36,12 +37,16 @@ CHECKS = {
 }
 
 
-def collect():
+def collect(core_only=False):
     names = set(SOURCE)
+    if not core_only and (ROOT/'adapters').is_dir():
+        names.update(OPTIONAL)
     names.update(name for name in ('LICENSE','LICENSE.md','LICENSE.txt') if (ROOT/name).is_file())
     if (ROOT/'.git').exists():
         result = subprocess.check_output(['git','ls-files','--cached','--others','--exclude-standard','-z'],cwd=ROOT)
-        visible = set(result.decode('utf-8').split('\0')) - {''}
+        visible = {name for name in result.decode('utf-8').split('\0') if name and (ROOT/name).exists()}
+        if core_only:
+            visible.difference_update(OPTIONAL)
         if names != visible:
             raise ValueError(f'review file list: {sorted(names ^ visible)}')
     files = {}
@@ -73,8 +78,9 @@ def collect():
 def main():
     cli = argparse.ArgumentParser()
     cli.add_argument('--zip',type=Path)
+    cli.add_argument('--core-only',action='store_true')
     args = cli.parse_args()
-    files = collect()
+    files = collect(args.core_only)
     print(f'{len(files)} source files checked')
     if args.zip:
         args.zip.parent.mkdir(parents=True,exist_ok=True)

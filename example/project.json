@@ -1,10 +1,10 @@
 {
- "version":1, "name":"ProtoAgent", "width":640,"height":420,"start":"home",
- "tokens":{"accent":"#5274ed"},
- "components":{"Go":{"params":["caption","target"],"nodes":{"press":{"kind":"button","x":0,"y":0,"w":170,"h":40,"fill":"~accent","color":"#ffffff","align":"center","label":"$caption","to":"$target","radius":8}}}},
+ "version":1, "name":"原型", "width":640,"height":420,"start":"home",
+ "tokens":{"accent":"#222222"},
+ "components":{"Go":{"params":["caption","target"],"nodes":{"press":{"kind":"button","x":0,"y":0,"w":170,"h":40,"fill":"~accent","color":"#ffffff","align":"center","label":"$caption","to":"$target"}}}},
  "pages":{
-   "home":{"title":"首页","nodes":{"logo":{"kind":"icon","x":30,"y":28,"w":30,"h":30,"icon":"library","color":"~accent"},"name":{"kind":"text","x":80,"y":24,"w":380,"h":40,"label":"知识库","size":22,"bold":true,"to":"details"},"open":{"use":"Go","x":32,"y":100,"args":{"caption":"进入详情","target":"details"}}}},
-   "details":{"title":"详情","nodes":{"name":{"kind":"input","x":32,"y":32,"w":290,"h":40,"hint":"请输入名称","stroke":"#CCD2EB","bind":"name"},"back":{"use":"Go","x":32,"y":100,"args":{"caption":"返回首页","target":"home"}}}}
+   "home":{"title":"首页","nodes":{"logo":{"kind":"icon","x":30,"y":28,"w":30,"h":30,"icon":"house","color":"~accent"},"name":{"kind":"text","x":80,"y":24,"w":380,"h":40,"label":"首页","size":22,"bold":true,"to":"details"},"open":{"use":"Go","x":32,"y":100,"args":{"caption":"进入详情","target":"details"}}}},
+   "details":{"title":"详情","nodes":{"name":{"kind":"input","x":32,"y":32,"w":290,"h":40,"hint":"请输入名称","stroke":"#777777","bind":"name"},"back":{"use":"Go","x":32,"y":100,"args":{"caption":"返回首页","target":"home"}}}}
  },
  "flows":{"roundtrip":["home","details","home"]}
 }

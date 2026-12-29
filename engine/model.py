@@ -29,7 +29,9 @@ class Atom(Strict):
     label:str=Field(default='',max_length=800)
     fill:Color|None=None
     stroke:Color|None=None
-    color:Color='#24272e'
+    color:Color='#000000'
+    controlColor:Color|None=None
+    hintColor:Color|None=None
     radius:int=Field(default=0,ge=0,le=200)
     size:int=Field(default=14,ge=8,le=100)
     bold:bool=False
@@ -292,10 +294,8 @@ class Graph:
             for a in self.layers[p].values():
                 if a.kind=='icon':
                     names.add(a.icon)
-                elif a.kind=='select' and fmt in ('png','pdf','svg','sketch'):
+                elif a.kind=='select' and fmt in ('png','pdf','svg'):
                     names.add('chevron-down')
-                elif a.kind=='check' and a.checked and fmt=='sketch':
-                    names.add('check')
         return names
     def manifest(self):
         return dict(**self.summary(),start=self.model.start,componentUsers={k:sorted(v) for k,v in self.users.items()},screens={k:dict(title=p.title,group=p.group,evidence=p.evidence,fingerprint=self.fingerprint(k),destinations=sorted(self.edges[k])) for k,p in self.model.pages.items()})
@@ -377,6 +377,10 @@ def update(path,ops,expected,allow=None,dry=False,*,session=None):
         after=session.candidate(g,ops) if session else g.patched(ops)
         diff=g.diff(after,allow)
         if not dry and g.rev!=after.rev:
+            from .export import checkpoint
+            diff['screenshots'] = checkpoint(path, after, diff['affected'])
+            if digest(read(path)) != g.rev:
+                raise ValueError('revision conflict during preview')
             dump(path.parent/'.history'/(g.rev+'.json'),g.raw)
             source=serialize(after.raw).encode('utf-8')
             atomic(path,source)

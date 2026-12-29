@@ -5,11 +5,11 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import tempfile
 import uuid
 
 import jsonpatch
+from .compiler import run_compiler as _run_compiler
 from .model import ROOT, read, dump, serialize, digest, exclusive
 
 STUDIO = ROOT / 'studio'
@@ -28,7 +28,9 @@ def checksum(file):
 
 
 def catalog_lock():
-    return {name: checksum(ROOT / name) for name in ('package-lock.json', 'studio/catalog.mts')}
+    # Preserve the logical lock key and file bytes used by existing snapshots.
+    return {'package-lock.json': checksum(ROOT/'package-lock.json'),
+            'studio/catalog.mts': checksum(STUDIO/'compat/catalog.mts')}
 
 
 def compatible_lock(raw, current):
@@ -38,17 +40,6 @@ def compatible_lock(raw, current):
 
 def component_library():
     return Path(os.environ.get('PROTO_COMPONENT_LIBRARY', str(Path.home() / '.protoagent' / 'components'))).expanduser().resolve()
-
-
-def _run_compiler(mode, payload, folder=None):
-    command = ['node', 'studio/compile.mjs', mode]
-    if folder is not None:
-        command.append(str(folder.resolve()))
-    result = subprocess.run(command, cwd=ROOT, input=payload, encoding='utf-8',
-                            capture_output=True, timeout=30 if mode=='component' else 120)
-    if result.returncode:
-        raise ValueError(result.stderr[:1600])
-    return result.stdout
 
 
 @lru_cache(maxsize=24)
@@ -150,12 +141,12 @@ def save_snapshot(path, raw):
     return rev
 
 
-def initialize(path, template='library'):
+def initialize(path, template='library', *, capture=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     with exclusive(path):
         if path.exists():
             raise FileExistsError(path)
-        data = read(STUDIO / 'blueprint.json')
+        data = read(STUDIO / 'compat/blueprint.json')
         data['project'].update(template=template, id='pa-'+uuid.uuid4().hex)
         if template == 'compact':
             elements = data['page']['elements']
@@ -165,8 +156,12 @@ def initialize(path, template='library'):
         data['custom'] = []
         compiler(data, lock=data['lock'])
         rev = save_snapshot(path, data)
+        checks = evaluate(path, data) if capture else None
         dump(path, dict(version=2, revision=rev, archived=[]))
-    return Workspace(path).summary()
+    result = Workspace(path).summary()
+    if checks:
+        result['verification'] = checks
+    return result
 
 
 class Workspace:
@@ -313,16 +308,16 @@ class Workspace:
 
 
 def renderer_lock():
-    return {f.name:checksum(f) for f in sorted(STUDIO.iterdir())
+    return {f.name:checksum(f) for f in sorted(STUDIO.rglob('*'))
             if f.suffix in ('.mts','.tsx','.mjs','.css','.py')}
 
 
 def evaluate(path, raw, compare=None, *, images=None):
-    from studio.scenarios import verify
+    from studio.compat.scenarios import verify
     rev = revision(raw)
     base = path.parent / 'build' / rev
     base.mkdir(parents=True, exist_ok=True)
-    output = Path(tempfile.mkdtemp(prefix='review-',dir=base))
+    output = Path(tempfile.mkdtemp(prefix='states-',dir=base))
     try:
         renderer = renderer_lock()
         lock = catalog_lock()

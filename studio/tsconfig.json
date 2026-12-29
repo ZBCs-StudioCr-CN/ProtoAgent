@@ -10,5 +10,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["*.mts", "*.tsx"]
+  "include": ["**/*.mts", "**/*.tsx"]
 }

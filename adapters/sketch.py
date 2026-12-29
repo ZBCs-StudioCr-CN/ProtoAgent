@@ -5,8 +5,8 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
-from .export import glyph
-from .model import Graph, atomic, digest, label_pointer
+from engine.export import glyph
+from engine.model import Graph, atomic, digest, label_pointer
 
 
 def uid(name):
@@ -75,7 +75,7 @@ def text_layer(key, a):
     obj = layer('text',key+'/text',label[:40],x,0,max(1,a.w-x),a.h)
     font = dict(name='MicrosoftYaHei-Bold' if a.bold else 'MicrosoftYaHei',size=a.size)
     attrs = dict(MSAttributedStringFontAttribute=dict(_class='fontDescriptor',attributes=font),
-                 MSAttributedStringColorAttribute=color('#999FAA' if not a.label and a.hint else a.color),
+                 MSAttributedStringColorAttribute=color((a.hintColor or a.color) if not a.label and a.hint else a.color),
                  paragraphStyle=dict(_class='paragraphStyle', alignment=['left','right','center'].index(a.align)))
     run = dict(_class='stringAttribute',location=0,length=len(label.encode('utf-16-le'))//2,
                attributes=attrs)
@@ -93,10 +93,10 @@ def widget(key, name, a, images):
         children.append(rectangle(key+'/base',0,0,a.w,a.h,a.radius,a.fill,a.stroke))
     if a.kind=='check':
         children.append(rectangle(key+'/box',0,(a.h-14)/2,14,14,3,
-                                  '#6387F6' if a.checked else '#FFFFFF','#CDD3DF'))
+                                  (a.controlColor or a.color) if a.checked else '#FFFFFF',a.controlColor or a.color))
     if a.kind in ('icon','select') or (a.kind=='check' and a.checked):
         icon = {'check':'check','select':'chevron-down'}.get(a.kind,a.icon)
-        tint = '#FFFFFF' if a.kind=='check' else a.color
+        tint = '#FFFFFF' if a.kind=='check' else (a.controlColor or a.color) if a.kind=='select' else a.color
         ref = 'images/'+uid(icon+tint)+'.png'
         images[ref] = glyph(icon,tint)
         x = a.w-24 if a.kind=='select' else 0

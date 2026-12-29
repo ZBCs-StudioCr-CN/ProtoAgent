@@ -23,7 +23,7 @@
     "elements": {
       "workspace": {
         "type": "Workspace",
-        "props": { "brand": "ProtoAgent", "space": "教师工作台" },
+        "props": { "brand": "知识库", "space": "教师工作台" },
         "children": ["title", "filters", "results", "create", "detail"]
       },
       "title": {

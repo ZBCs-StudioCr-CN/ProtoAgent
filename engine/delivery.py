@@ -1,4 +1,5 @@
 """Build local artifacts from one validated snapshot. Never edit the source project."""
+import json
 import shutil
 import tempfile
 import uuid
@@ -6,13 +7,25 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from .materials import prepare_icons
-from .model import ROOT, Atom, Graph, digest, dump, exclusive, read
-from .verify import verify_native
+from .model import ROOT, Atom, Graph, atomic, digest, dump, exclusive, read
+from .handoff import write_handoff
 
-FORMATS = ('pdf', 'sketch', 'svg', 'dev')
+FORMATS = ('pdf', 'svg', 'dev')
+
+
+def player_data(graph):
+    data = graph.dev()
+    data.pop('flows')
+    data['events'] = {key:key for key in data['events']}
+    data.update(name=graph.model.name, titles={k:p.title for k,p in graph.model.pages.items()})
+    if graph.portrait:
+        data['portrait'] = player_data(graph.portrait)
+    return data
 
 
 def export(g,folder,fmt,page=None,*,source_revision=None):
+    if fmt not in (*FORMATS, 'present', 'png'):
+        raise ValueError('unknown format')
     folder=Path(folder).resolve()
     folder.mkdir(parents=True,exist_ok=True)
     info=g.summary()
@@ -25,27 +38,14 @@ def export(g,folder,fmt,page=None,*,source_revision=None):
     elif fmt=='svg':
         from .vector import svg
         target=svg(g,folder,page)
-    elif fmt=='sketch':
-        from .sketch import write_sketch
-        target=write_sketch(g,folder/'prototype.sketch',source_revision=source_revision)
-    elif fmt in ('review','present'):
-        from .review import build_review
-        target=build_review(g,folder/'index.html',present=fmt=='present')
+    elif fmt=='present':
+        from .compiler import run_compiler
+        target=folder/'index.html'
+        atomic(target,run_compiler('present',json.dumps(player_data(g),ensure_ascii=False,separators=(',',':'))))
     elif fmt=='pdf':
         from .export import pdf
         target=folder/'review.pdf'
         info.update(pdf(g,target))
-    elif fmt=='rp1':
-        from .export import rp1
-        target=rp1(g,folder)
-    elif fmt=='rp':
-        from .export import native
-        target=Path(native(g,folder))
-        result=read(folder/'compiler.log')
-        counts=result['rpBuilt']['counts']
-        if counts['pages']!=info['pages'] or counts['interactions']<info['links'] or counts['problems'] or counts['danglingRefs']:raise ValueError('native verification failed '+str(counts))
-        info['native']=counts
-        info['verified']=verify_native(g,target)
     elif fmt=='dev':
         target=folder/'screens.json';dump(target,g.dev())
         manifest=g.manifest()
@@ -61,23 +61,18 @@ def export(g,folder,fmt,page=None,*,source_revision=None):
             shutil.copyfile(ROOT/'icons'/asset,ic/asset)
         dump(folder/'bindings.json',{page:{k:dict(name=a.bind or k,kind=a.kind,event=g.model.events.get(a.event)) for k,a in nodes.items() if a.event or a.kind in ('input','select','check')} for page,nodes in g.layers.items()})
     else:raise ValueError('unknown format')
-    if names and fmt not in ('dev','review','present'):
+    if names and fmt not in ('dev','present'):
         shutil.copyfile(ROOT/'icons'/'LICENSE.txt',folder/'ICON-LICENSE.txt')
     info['file']=str(target);return info
 
 
 def _artboard(raw, stage, changes, allowed_pages, formats):
     from .journeys import verify_presentation
-    from .review import preview_feedback
 
     graph = Graph(raw)
-    affected, notes = [], []
+    affected = []
     if changes is not None:
-        if isinstance(changes, dict):
-            feedback, candidate = preview_feedback(graph, changes)
-            notes = feedback['notes']
-        else:
-            candidate = graph.patched(changes)
+        candidate = graph.patched(changes)
         affected = graph.diff(candidate, allowed_pages)['affected']
         graph = candidate
 
@@ -91,7 +86,7 @@ def _artboard(raw, stage, changes, allowed_pages, formats):
             result = export(layout, folder/fmt, fmt, source_revision=graph.rev)
             if result.get('ellipsized'):
                 raise ValueError(f"truncated PDF labels at {layout.model.width}px: {result['ellipsized'][:10]}")
-    return dict(revision=graph.rev, affected=affected, verified=verified, notes=notes)
+    return dict(revision=graph.rev, affected=affected, verified=verified)
 
 
 def _studio(workspace, stage, changes, pages, nodes, fields):
@@ -106,6 +101,8 @@ def _studio(workspace, stage, changes, pages, nodes, fields):
     for name in ('index.html', 'THIRD-PARTY.txt'):
         shutil.copyfile(output/name, stage/name)
     shutil.copyfile(output/'normal-1440.png', stage/'cover.png')
+    for image in output.glob('*.png'):
+        atomic(stage/'screenshots'/image.name, image.read_bytes())
     rev = save_snapshot(stage/'project.json', candidate)
     dump(stage/'project.json', dict(version=2, revision=rev, archived=[]))
     return dict(revision=rev, affected=[workspace.page] if rev!=workspace.rev else [],
@@ -146,10 +143,14 @@ def deliver(path, out=None, *, changes=None, expected=None, allowed_pages=None,
         else:
             result = _artboard(base, stage, changes, allowed_pages, formats)
         bundle = stage/'ProtoAgent.zip'
-        files = sorted(f for f in stage.rglob('*') if f.is_file())
+        files = sorted(f for f in stage.rglob('*') if f.is_file() and
+                       f.relative_to(stage).parts[0] != 'screenshots')
         with ZipFile(bundle,'x',compression=ZIP_DEFLATED) as archive:
             for file in files:
                 archive.write(file, file.relative_to(stage))
+        if digest(read(path)) != source:
+            raise ValueError('revision conflict during delivery')
+        write_handoff(stage, result['revision'])
         with exclusive(path):
             if digest(read(path)) != source:
                 raise ValueError('revision conflict during delivery')
@@ -159,4 +160,5 @@ def deliver(path, out=None, *, changes=None, expected=None, allowed_pages=None,
                 raise FileExistsError(target)
             stage.rename(target)
     return dict(**result, file=str(target/'index.html'), cover=str(target/'cover.png'),
+                screenshots=str(target/'screenshots'), handoff=str(target/'AI-handoff.zip'),
                 project=str(target/'project.json'), bundle=str(target/'ProtoAgent.zip'))
